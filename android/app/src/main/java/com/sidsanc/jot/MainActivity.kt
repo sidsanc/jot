@@ -1,10 +1,14 @@
 package com.sidsanc.jot
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,10 +24,14 @@ import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
     private var disclosed by mutableStateOf(false)
+    private val requestMic = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         disclosed = prefs().getBoolean(KEY_DISCLOSED, false)
+        if (disclosed) requestMicIfNeeded()
         setContent {
             MaterialTheme {
                 Column(
@@ -43,9 +51,9 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         Text(
-                            "Turn on the J.O.T accessibility service. " +
-                                "A button will float over other apps. Hold it, then release, " +
-                                "and a stand-in sentence is typed into the focused field.",
+                            "Allow the microphone, then turn on the J.O.T accessibility service. " +
+                                "Hold the floating button, speak, and release. " +
+                                "The words are typed into the focused field.",
                         )
                         Button(onClick = { openAccessibilitySettings() }) {
                             Text("Open accessibility settings")
@@ -59,6 +67,14 @@ class MainActivity : ComponentActivity() {
     private fun accept() {
         prefs().edit().putBoolean(KEY_DISCLOSED, true).apply()
         disclosed = true
+        requestMicIfNeeded()
+    }
+
+    private fun requestMicIfNeeded() {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+        if (granted != PackageManager.PERMISSION_GRANTED) {
+            requestMic.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     private fun openAccessibilitySettings() {
