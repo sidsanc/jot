@@ -4,8 +4,10 @@
 //! the result when the hotkey comes up.
 
 mod field;
+mod pill;
 mod shell;
 
 pub use field::{Field, FieldState, FixtureField};
 pub use jot_engine::{Delivery, Phase, SessionError};
-pub use shell::{Surface, WindowsShell};
+pub use pill::Surface;
+pub use shell::WindowsShell;

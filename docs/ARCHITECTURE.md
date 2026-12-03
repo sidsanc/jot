@@ -9,7 +9,7 @@ The engine is a Rust library, `jot-engine`, with a small C ABI added when the fi
 | Unit | Job |
 |---|---|
 | Session | Starts, cancels, and finishes a take. Phases are idle, listening, transcribing, resolving, and delivering. |
-| Speech | Turns 16 kHz mono audio into partial and final text. A take cannot start until a model is on disk. |
+| Speech | Turns 16 kHz mono audio into partial and final text. A model-backed take cannot start until a model path and digest are present. The Android recognizer is one Speech adapter. It reports partials and one final string. It does not own a second take. |
 | Resolver | Applies spoken punctuation, then a snippet match, then records the per-app style. |
 | Library | Dictionary, snippets, styles, history, and meetings in one private folder per device. |
 | Meetings | Keeps audio only after an explicit start. Notes can be retried without a new recording. |
@@ -22,7 +22,7 @@ A shell captures audio, paints the listening surface, inserts text, and opens th
 | Shell | When | Capture | Insert | Surface |
 |---|---|---|---|---|
 | Windows | First | Global hotkey, WASAPI | Focused field | WinUI pill and a library window |
-| Android | First | Accessibility button | Accessibility text entry into the focused field | Compose pill. Disclosure before the service is enabled |
+| Android | First | Accessibility button. SpeechRecognizer is the Speech adapter and prefers an on-device model. | Accessibility text entry into the focused field. The field is not read. | Compose disclosure, then the same pill phases as Windows: listening, holding, heard nothing, idle. |
 | macOS | After the first two | Hotkey | Focused field | SwiftUI menu-bar app and a floating pill |
 | iOS | Last | Keyboard microphone | The keyboard's text field | Pill in the keyboard and in our app. Listening state in the Dynamic Island |
 
@@ -47,6 +47,8 @@ shell start
 ```
 
 A second start cancels the take still in progress. A result that is already waiting for Copy stays available.
+
+On Android, `SpeechRecognizer` is the Speech adapter. It prefers an on-device model and feeds partials plus one final string into the same pill phases the Windows shell uses. The accessibility service only inserts that final string. It does not start its own take.
 
 ## Build order
 

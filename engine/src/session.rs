@@ -1,7 +1,9 @@
 // Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
 
+use crate::capture::{Capture, MemoryCapture};
 use crate::library::{HistoryHow, Library, Meeting};
 use crate::resolver::resolve;
+use crate::rewrite::{PassthroughRewrite, Rewrite};
 use crate::speech::Speech;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,7 +42,6 @@ pub enum SessionError {
 struct Active {
     id: u64,
     app: Option<String>,
-    audio: Vec<i16>,
     meeting: bool,
 }
 
@@ -57,7 +58,8 @@ pub struct Session<S: Speech> {
     active: Option<Active>,
     pending: Vec<Pending>,
     meeting: bool,
-    rewrite_enabled: bool,
+    capture: MemoryCapture,
+    rewrite: PassthroughRewrite,
 }
 
 impl<S: Speech> Session<S> {
@@ -70,7 +72,8 @@ impl<S: Speech> Session<S> {
             active: None,
             pending: Vec::new(),
             meeting: false,
-            rewrite_enabled: false,
+            capture: MemoryCapture::new(),
+            rewrite: PassthroughRewrite::new(),
         }
     }
 
@@ -87,7 +90,7 @@ impl<S: Speech> Session<S> {
     }
 
     pub fn set_rewrite_enabled(&mut self, enabled: bool) {
-        self.rewrite_enabled = enabled;
+        self.rewrite.set_enabled(enabled);
     }
 
     pub fn begin_meeting(&mut self) {
@@ -111,19 +114,18 @@ impl<S: Speech> Session<S> {
         self.active = Some(Active {
             id,
             app: app.map(|a| a.to_string()),
-            audio: Vec::new(),
             meeting: self.meeting,
         });
+        self.capture.discard();
         self.phase = Phase::Listening;
         Ok(id)
     }
 
     pub fn push_audio(&mut self, pcm: &[i16]) -> Result<(), SessionError> {
-        let active = self.active.as_mut().ok_or(SessionError::NotListening)?;
-        if self.phase != Phase::Listening {
+        if self.active.is_none() || self.phase != Phase::Listening {
             return Err(SessionError::NotListening);
         }
-        active.audio.extend_from_slice(pcm);
+        self.capture.push(pcm);
         self.speech.push(pcm);
         Ok(())
     }
@@ -142,27 +144,40 @@ impl<S: Speech> Session<S> {
         let transcript = self.speech.finish();
         let audio_discarded = !active.meeting;
         if transcript.trim().is_empty() {
+            self.capture.discard();
             self.phase = self.resting_phase();
             return Err(SessionError::EmptyTranscript);
         }
         self.phase = Phase::Resolving;
         let resolved = resolve(&transcript, active.app.as_deref(), &self.library);
+        let audio = if active.meeting {
+            self.capture.take()
+        } else {
+            self.capture.discard();
+            Vec::new()
+        };
         if active.meeting {
             self.library.save_meeting(Meeting {
                 id: active.id,
                 transcript: transcript.clone(),
-                audio: active.audio,
+                audio,
                 notes: None,
                 notes_failed: false,
             });
         }
+        let rewrite_skipped = self.rewrite.enabled();
+        let text = if rewrite_skipped {
+            self.rewrite.rewrite(&resolved.text)
+        } else {
+            resolved.text
+        };
         let outcome = Outcome {
             take_id: active.id,
-            text: resolved.text,
+            text,
             used_snippet: resolved.used_snippet,
             style_id: resolved.style_id,
             audio_discarded,
-            rewrite_skipped: self.rewrite_enabled,
+            rewrite_skipped,
         };
         self.pending.push(Pending {
             outcome: outcome.clone(),
@@ -173,6 +188,7 @@ impl<S: Speech> Session<S> {
 
     pub fn cancel(&mut self) {
         self.active = None;
+        self.capture.discard();
         self.speech.reset();
         self.phase = self.resting_phase();
     }
