@@ -25,7 +25,21 @@ The tests use a fixture field. Hold F8 in the running shell and release it. The 
 
 ## Android shell
 
-Not built yet. When it is, the service must refuse to enable before the disclosure is accepted. After that, the floating button must type a scripted transcript into a fixture field.
+```
+cargo test -p jot-android
+```
+
+The floating button must refuse to type before the disclosure is accepted. After that, it types a scripted transcript into a fixture field. Turning the service off cancels an open take and shows the disclosure again.
+
+The installable app is `android/`. With the Pixel connected:
+
+```
+cd android
+gradlew.bat :app:assembleDebug
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+Accept the disclosure, turn on the J.O.T accessibility service, then hold the floating button over a text field. This build types the stand-in sentence "Hello from J.O.T."
 
 ## Speech model
 
