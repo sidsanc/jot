@@ -170,6 +170,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "jot-android"
+version = "0.1.0"
+dependencies = [
+ "jot-engine",
+]
+
+[[package]]
 name = "jot-engine"
 version = "0.1.0"
 
