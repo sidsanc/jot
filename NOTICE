@@ -1,0 +1,53 @@
+J.O.T
+Copyright (C) 2026 Siddhant Sancheti (https://github.com/sidsanc)
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published
+by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+
+================================================================================
+ADDITIONAL TERMS UNDER SECTION 7 OF THE GNU AGPL VERSION 3
+================================================================================
+
+The following additional terms apply to J.O.T. Section 7 of the GNU AGPL
+version 3 permits them. They do not remove any freedom the license grants.
+If you convey this program, you may remove these additional terms from your
+own copy. Notices that the license itself requires you to keep must still
+be kept.
+
+1. Attribution (AGPL-3.0 Section 7(b) and 7(c))
+
+   A modified version or a distribution of this program must keep the
+   copyright notice above, where a user of the work can see it, and must
+   state that the work is based on J.O.T.
+
+2. Name
+
+   This license does not grant the name J.O.T. A fork or a modified build
+   uses its own name. Removing the J.O.T name from that build is allowed.
+
+3. Use
+
+   The AGPL-3.0 lets anyone use, study, modify, and share this program.
+   If you convey a modified version, or let people use one over a network,
+   you offer those people the complete corresponding source of your version
+   under the AGPL-3.0.
+
+
+================================================================================
+THIRD-PARTY MATERIAL
+================================================================================
+
+Components added later keep the license that comes with them. Those terms
+live next to the component they cover. They do not replace the AGPL-3.0
+for J.O.T's own code.
