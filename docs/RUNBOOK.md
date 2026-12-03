@@ -21,7 +21,13 @@ cargo test -p jot-windows
 cargo run -p jot-windows
 ```
 
-The tests use a fixture field. Hold F8 in the running shell and release it. The focused field receives a stand-in sentence until an on-device model is connected. A field that cannot be verified keeps the text for copy.
+The tests use a fixture field and do not open a microphone. Hold F8 in the running shell and release it. While F8 is down, the default microphone is captured as 16 kHz mono and those samples are pushed into the session. Releasing F8 drops them. The focused field still receives a stand-in sentence until an on-device model is connected. A field that cannot be verified keeps the text for copy. The terminal prints how many samples were captured and the peak level. It does not print the samples.
+
+```
+cargo test -p jot-windows -- --ignored
+```
+
+That ignored test opens the default microphone for a quarter of a second.
 
 ## Android shell
 

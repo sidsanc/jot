@@ -21,7 +21,7 @@ A shell captures audio, paints the listening surface, inserts text, and opens th
 
 | Shell | When | Capture | Insert | Surface |
 |---|---|---|---|---|
-| Windows | First | Global hotkey, WASAPI | Focused field | WinUI pill and a library window |
+| Windows | First | Global hotkey. WASAPI shared mode, resampled to 16 kHz mono, dropped when the take ends | Focused field | WinUI pill and a library window |
 | Android | First | Accessibility button. SpeechRecognizer is the Speech adapter and prefers an on-device model. | Accessibility text entry into the focused field. The field is not read. | Compose disclosure, then the same pill phases as Windows: listening, holding, heard nothing, idle. |
 | macOS | After the first two | Hotkey | Focused field | SwiftUI menu-bar app and a floating pill |
 | iOS | Last | Keyboard microphone | The keyboard's text field | Pill in the keyboard and in our app. Listening state in the Dynamic Island |
