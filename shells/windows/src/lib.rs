@@ -7,6 +7,8 @@ mod field;
 mod mic;
 mod pill;
 mod shell;
+#[cfg(windows)]
+mod speech;
 
 pub use field::{Field, FieldState, FixtureField};
 pub use jot_engine::{Delivery, Phase, SessionError};
@@ -15,3 +17,5 @@ pub use mic::Microphone;
 pub use mic::peak;
 pub use pill::Surface;
 pub use shell::WindowsShell;
+#[cfg(windows)]
+pub use speech::{ensure_model, WhisperSpeech};

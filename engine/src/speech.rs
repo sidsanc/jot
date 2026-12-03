@@ -36,8 +36,9 @@ impl FixedSpeech {
     }
 }
 
-/// Refuses to run until a model path is set and the digest matches.
-/// It does not load a model file.
+/// Test double for a model that has already passed a digest check.
+/// It does not read a file or run a model. The Windows shell loads the
+/// real file only after `digest_matches` succeeds.
 #[derive(Debug, Clone, Default)]
 pub struct ModelSpeech {
     model_path: Option<String>,
