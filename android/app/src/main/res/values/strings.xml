@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">J.O.T</string>
+    <string name="service_description">J.O.T types dictated text into the field you are using. It does not read what is already on screen.</string>
+</resources>
