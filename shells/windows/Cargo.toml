@@ -12,6 +12,8 @@ jot-engine = { path = "../../engine" }
 
 [target.'cfg(windows)'.dependencies]
 arboard = "3"
+ureq = "2"
+whisper-rs = "0.16"
 windows = { version = "0.58", features = [
     "Win32_Foundation",
     "Win32_Media_Audio",
