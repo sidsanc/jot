@@ -11,6 +11,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -35,10 +36,12 @@ class JotAccessibilityService : AccessibilityService() {
             disableSelf()
             return
         }
-        showButton()
+        syncPillToField()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        syncPillToField()
+    }
 
     override fun onInterrupt() {
         stopListening()
@@ -63,6 +66,7 @@ class JotAccessibilityService : AccessibilityService() {
         windowManager = manager
         val view = Button(this).apply {
             text = "J.O.T"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setOnTouchListener { _, event ->
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
@@ -81,7 +85,8 @@ class JotAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -89,6 +94,25 @@ class JotAccessibilityService : AccessibilityService() {
         }
         manager.addView(view, params)
         button = view
+    }
+
+    private fun focusedEditable(): AccessibilityNodeInfo? {
+        val root = rootInActiveWindow ?: return null
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
+        return focused.takeIf { it.isEditable }
+    }
+
+    /** Show the pill only while a text field is focused, the way a keyboard does. */
+    private fun syncPillToField() {
+        if (!disclosed()) return
+        val editing = focusedEditable() != null
+        if (editing) {
+            if (button == null) showButton()
+            return
+        }
+        if (surface == TakeSurface.Listening) return
+        hideButton()
+        if (surface != TakeSurface.Idle) show(TakeSurface.Idle, "")
     }
 
     private fun hideButton() {
@@ -155,8 +179,10 @@ class JotAccessibilityService : AccessibilityService() {
             } else if (error != SpeechRecognizer.ERROR_CLIENT) {
                 show(TakeSurface.HeardNothing, "")
                 toast("Heard nothing")
+                syncPillToField()
             } else {
                 show(TakeSurface.Idle, "")
+                syncPillToField()
             }
         }
     }
@@ -180,13 +206,16 @@ class JotAccessibilityService : AccessibilityService() {
         if (text.isBlank()) {
             show(TakeSurface.HeardNothing, "")
             toast("Heard nothing")
+            syncPillToField()
             return
         }
         if (!insert(text)) {
             show(TakeSurface.Holding, text)
+            syncPillToField()
             return
         }
         show(TakeSurface.Idle, "")
+        syncPillToField()
     }
 
     private fun insert(text: String): Boolean {

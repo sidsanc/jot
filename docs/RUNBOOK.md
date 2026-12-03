@@ -39,7 +39,7 @@ gradlew.bat :app:assembleDebug
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Accept the disclosure, allow the microphone, and turn on the J.O.T accessibility service. Hold the floating button, speak, and release. The transcript is typed into the focused field. Recognition prefers an on-device model when the phone has one installed.
+Accept the disclosure, allow the microphone, and turn on the J.O.T accessibility service. The floating button appears when a text field is focused and disappears when that field is left. Hold the button, speak, and release. The transcript is typed into the focused field. Recognition prefers an on-device model when the phone has one installed.
 
 ## Speech model
 

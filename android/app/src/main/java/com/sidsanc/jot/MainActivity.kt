@@ -52,8 +52,8 @@ class MainActivity : ComponentActivity() {
                     } else {
                         Text(
                             "Allow the microphone, then turn on the J.O.T accessibility service. " +
-                                "Hold the floating button, speak, and release. " +
-                                "The words are typed into the focused field.",
+                                "The button appears when you tap a text field, like the keyboard, " +
+                                "and goes away when you leave that field. Hold it, speak, and release.",
                         )
                         Button(onClick = { openAccessibilitySettings() }) {
                             Text("Open accessibility settings")
