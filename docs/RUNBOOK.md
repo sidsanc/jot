@@ -14,7 +14,14 @@ That test process does not open a window, a microphone, or a network connection.
 
 ## Windows shell
 
-Not built yet. When it is, the check is a fixture text field: hotkey down, a scripted transcript, release, text in the field. A field that changes during the take must leave the text on the pill for copy.
+From this repository:
+
+```
+cargo test -p jot-windows
+cargo run -p jot-windows
+```
+
+The tests use a fixture field. Hold F8 in the running shell and release it. The focused field receives a stand-in sentence until an on-device model is connected. A field that cannot be verified keeps the text for copy.
 
 ## Android shell
 
