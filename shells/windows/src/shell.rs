@@ -3,15 +3,7 @@
 use jot_engine::{Delivery, Session, SessionError, Speech};
 
 use crate::field::{Field, FieldState};
-
-/// What the pill is showing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Surface {
-    Idle,
-    Listening { partial: String },
-    Holding { take_id: u64, text: String },
-    HeardNothing,
-}
+use crate::pill::Surface;
 
 pub struct WindowsShell<S: Speech> {
     session: Session<S>,
