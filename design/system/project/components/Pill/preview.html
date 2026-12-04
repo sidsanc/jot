@@ -1,0 +1,256 @@
+<!-- @dsCard group="Dictation" height=620 subtitle="Windows pill, 40px, every state. Hold the button (or Space) to run a take." -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --e-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --e-exit: cubic-bezier(0.4, 0, 1, 1);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bed); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { padding: 24px; display: grid; gap: 24px; }
+
+  /* ---- the pill ---- */
+  .jp {
+    position: relative; height: 40px; width: var(--w, 176px);
+    display: flex; align-items: center; gap: 10px; padding: 0 14px;
+    background: var(--tape); border: 1px solid var(--rule); border-radius: 20px;
+    box-shadow: var(--shadow-pill);
+    transition: width 200ms var(--e-out), opacity 150ms var(--e-exit);
+    overflow: hidden; flex: none;
+  }
+  .jp.gone { opacity: 0; }
+  .jp-mouth { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--ink); transition: background-color 200ms var(--e-out); }
+  .jp[data-dot="live"] .jp-mouth { background: var(--live); }
+  .jp[data-dot="hollow"] .jp-mouth { background: transparent; box-shadow: inset 0 0 0 2px var(--ink-muted); }
+  .jp[data-dot="danger"] .jp-mouth { background: var(--danger); border-radius: 2px; transform: rotate(45deg) scale(.85); }
+  .jp[data-dot="warn"] .jp-mouth { background: var(--warn); border-radius: 2px; }
+  .jp[data-dot="ok"] .jp-mouth { background: var(--ok); }
+  .jp-level { width: 2px; height: calc(4px + var(--lvl, .3) * 16px); background: var(--violet); border-radius: 1px; flex: none; display: none; transition: height 80ms linear; }
+  .jp[data-live] .jp-level { display: block; }
+
+  .jp-win { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; }
+  .jp-feed {
+    position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; display: none;
+    background-image: repeating-linear-gradient(90deg, var(--violet) 0 6px, transparent 6px 14px);
+    opacity: .55; animation: feed var(--feed, 1400ms) linear infinite;
+  }
+  .jp[data-live] .jp-feed { display: block; }
+  @keyframes feed { from { background-position: 0 0; } to { background-position: -56px 0; } }
+
+  .jp-words {
+    position: relative; width: 100%; display: flex; justify-content: flex-end; white-space: nowrap; overflow: hidden;
+    font-size: 14px; line-height: 20px;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 40px); mask-image: linear-gradient(90deg, transparent 0, #000 40px);
+  }
+  .jp[data-align="start"] .jp-words { justify-content: flex-start; -webkit-mask-image: none; mask-image: none; }
+  .jp-words .run { display: flex; background: var(--tape); padding-left: 8px; }
+  .jp-words .w { color: var(--violet); margin-left: .28em; }
+  .jp-words .settled { color: var(--ink); }
+  .jp-words .muted { color: var(--ink-muted); }
+  .jp-words .warn { color: var(--warn); }
+  .jp-words .danger { color: var(--ink); }
+  .jp-stamp { font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; flex: none; }
+  .jp-stamp.ok { color: var(--ok); }
+  .jp-stamp.held { color: var(--ink-muted); }
+  .jp-time { font-family: var(--font-mono); font-size: 13px; color: var(--ink-muted); font-variant-numeric: tabular-nums; flex: none; }
+  .jp-time.warn { color: var(--warn); }
+  .jp-act {
+    flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; cursor: pointer;
+    font: 600 13px/18px var(--font-sans); background: var(--violet); color: var(--on-violet);
+    transition: transform 140ms var(--e-out), background-color 140ms;
+  }
+  .jp-act.quiet { background: transparent; color: var(--violet); box-shadow: inset 0 0 0 1px var(--rule); }
+  .jp-act:hover { background: var(--violet-press); }
+  .jp-act.quiet:hover { background: var(--violet-wash); }
+  .jp-act:active { transform: scale(.97); }
+  .jp-act:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  .jp-base { position: absolute; left: 14px; right: 14px; bottom: 5px; height: 2px; background: var(--rule); border-radius: 1px; display: none; }
+  .jp-base i { position: absolute; inset: 0 auto 0 0; width: calc(var(--p, 0) * 100%); background: var(--violet); border-radius: 1px; transition: width 200ms var(--e-out); }
+  .jp[data-base] .jp-base { display: block; }
+
+  /* reduced motion: feed freezes into a static dashed line, morphs are instant */
+  .rm .jp, .rm .jp-base i { transition-duration: 0ms !important; }
+  .rm .jp.gone { transition: opacity 150ms linear !important; }
+  .rm .jp-feed { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .jp, .jp-base i { transition-duration: 0ms; }
+    .jp.gone { transition: opacity 150ms linear; }
+    .jp-feed { animation: none; }
+  }
+
+  /* ---- live demo stage ---- */
+  .stage {
+    position: relative; height: 120px; border-radius: 12px; background: var(--tape-sunk); border: 1px solid var(--rule);
+    display: grid; place-items: end center; padding-bottom: 24px; overflow: hidden;
+  }
+  .stage .field { position: absolute; top: 20px; left: 24px; right: 24px; font-size: 15px; line-height: 22px; color: var(--ink-muted); }
+  .stage .field b { color: var(--ink); font-weight: 400; }
+  .stage .caret { display: inline-block; width: 1px; height: 18px; background: var(--ink); vertical-align: -3px; margin-left: 1px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .hold {
+    height: 32px; padding: 0 14px; border-radius: 4px; border: 0; cursor: pointer; user-select: none; touch-action: none;
+    font: 600 13px/18px var(--font-sans); background: var(--violet); color: var(--on-violet);
+    transition: transform 140ms var(--e-out);
+  }
+  .hold:active, .hold.down { transform: scale(.97); background: var(--violet-press); }
+  .hold:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  label.opt { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; line-height: 18px; color: var(--ink-muted); cursor: pointer; }
+  label.opt input { accent-color: var(--violet); margin: 0; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  /* ---- state strip ---- */
+  .grid { margin: 0; display: grid; grid-template-columns: 172px 1fr; gap: 14px 16px; align-items: center; }
+  .grid dt { font-size: 13px; line-height: 18px; font-weight: 600; }
+  .grid dt small { display: block; font-weight: 400; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  .grid dd { margin: 0; }
+  h2 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-muted); }
+</style>
+</head>
+<body>
+<div class="wrap" id="root">
+  <h2>Try it</h2>
+  <div class="stage" id="stage">
+    <div class="field">Reply to Priya: <b id="typed"></b><span class="caret"></span></div>
+    <div class="jp gone" id="live" aria-hidden="true"></div>
+  </div>
+  <div class="controls">
+    <button class="hold" id="hold" aria-describedby="hint">Hold to talk</button>
+    <span class="sr" id="hint">Hold the button or the Space key while focused, then let go.</span>
+    <label class="opt"><input type="checkbox" id="optClean"> Cleanup on</label>
+    <label class="opt"><input type="checkbox" id="optHeld"> Field changed (held for Copy)</label>
+    <label class="opt"><input type="checkbox" id="optSilent"> Say nothing</label>
+    <label class="opt"><input type="checkbox" id="optRm"> Reduced motion</label>
+  </div>
+  <div class="sr" aria-live="polite" id="announce"></div>
+
+  <h2>Every state, life size</h2>
+  <dl class="grid" id="grid"></dl>
+</div>
+
+<script>
+(function () {
+  const STATES = {
+    listenEmpty: { label: "Listening", note: "Key down. Shown at once, no entrance.", w: 176, dot: "live", live: 1 },
+    listen:      { label: "Listening, words", note: "Partials enter right, violet.", w: 340, dot: "live", live: 1, words: "send the deck to Priya by Friday and" },
+    long:        { label: "Long take", note: "After 20 s the clock shows.", w: 384, dot: "live", live: 1, words: "the numbers from last quarter so she can", time: "0:24" },
+    transcribing:{ label: "Transcribing", note: "Release. Baseline to 45%.", w: 176, dot: "ink", text: "Transcribing", p: .45 },
+    cleaning:    { label: "Cleaning up", note: "Only when cleanup is on.", w: 196, dot: "ink", text: "Cleaning up", p: .84 },
+    inserted:    { label: "Inserted", note: "Stays 1.4 s.", w: 300, dot: "ok", stamp: "Inserted", tail: "by Friday with the appendix." },
+    skipped:     { label: "Cleanup skipped", note: "Inserted raw; says why.", w: 420, dot: "ok", stamp: "Inserted", warnText: "Cleanup skipped, timed out" },
+    held:        { label: "Held for Copy", note: "Stays until Copy or Esc.", w: 420, dot: "ink", stamp: "Held", stampCls: "held", tail: "by Friday with the appendix.", act: "Copy" },
+    copied:      { label: "Copied", note: "History written now.", w: 228, dot: "ok", stamp: "Copied", tail: "Ready to paste" },
+    nothing:     { label: "Heard nothing", note: "Not an error. 2.4 s.", w: 212, dot: "hollow", text: "Heard nothing", textCls: "muted" },
+    micoff:      { label: "Microphone off", note: "Danger dot is a diamond.", w: 392, dot: "danger", text: "Microphone is off for J.O.T", act: "Open settings", quiet: 1 },
+    model:       { label: "Model missing", note: "Before the first download.", w: 380, dot: "warn", text: "No speech model yet", act: "Download", quiet: 1 }
+  };
+
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  function paint(node, s, wordsOverride) {
+    node.innerHTML = "";
+    node.style.setProperty("--w", s.w + "px");
+    node.dataset.dot = s.dot;
+    s.live ? node.setAttribute("data-live", "") : node.removeAttribute("data-live");
+    const words = wordsOverride != null ? wordsOverride : s.words;
+    words ? node.setAttribute("data-words", "") : node.removeAttribute("data-words");
+    node.appendChild(el("span", "jp-mouth"));
+    node.appendChild(el("span", "jp-level"));
+    if (s.stamp) node.appendChild(el("span", "jp-stamp " + (s.stampCls || "ok"), s.stamp));
+    const win = el("div", "jp-win");
+    win.appendChild(el("div", "jp-feed"));
+    const w = el("div", "jp-words");
+    if (words) { const run = el("span", "run"); words.split(" ").forEach(t => run.appendChild(el("span", "w", t))); w.appendChild(run); }
+    if (s.text) { w.appendChild(el("span", s.textCls || "settled", s.text)); node.dataset.align = "start"; }
+    else if (s.warnText) { w.appendChild(el("span", "warn", s.warnText)); node.dataset.align = "start"; }
+    else if (s.tail) { w.appendChild(el("span", "settled", s.tail)); delete node.dataset.align; }
+    else delete node.dataset.align;
+    win.appendChild(w);
+    node.appendChild(win);
+    if (s.time) node.appendChild(el("span", "jp-time" + (s.timeWarn ? " warn" : ""), s.time));
+    if (s.act) node.appendChild(el("button", "jp-act" + (s.quiet ? " quiet" : ""), s.act));
+    if (s.p != null) { node.setAttribute("data-base", ""); const b = el("span", "jp-base"); const i = el("i"); b.appendChild(i); node.appendChild(b); node.style.setProperty("--p", s.p); }
+    else node.removeAttribute("data-base");
+    return w;
+  }
+
+  // static strip
+  const grid = document.getElementById("grid");
+  Object.values(STATES).forEach(s => {
+    const dt = el("dt", null, s.label); dt.appendChild(el("small", null, s.note));
+    const dd = el("dd"); const p = el("div", "jp"); paint(p, s); dd.appendChild(p);
+    grid.appendChild(dt); grid.appendChild(dd);
+  });
+
+  // gentle fake mic level on live pills in the strip
+  let t0 = performance.now();
+  function levelLoop(t) {
+    const v = .35 + .3 * Math.sin((t - t0) / 170) + .2 * Math.sin((t - t0) / 53);
+    document.querySelectorAll(".jp[data-live]").forEach(n => {
+      const lvl = Math.max(.05, Math.min(1, v));
+      n.style.setProperty("--lvl", lvl.toFixed(2));
+      n.style.setProperty("--feed", Math.round(1400 - lvl * 700) + "ms"); // louder feeds faster, 1400 to 700
+    });
+    requestAnimationFrame(levelLoop);
+  }
+  requestAnimationFrame(levelLoop);
+
+  // live take
+  const live = document.getElementById("live"), hold = document.getElementById("hold");
+  const typed = document.getElementById("typed"), say = document.getElementById("announce");
+  const opt = id => document.getElementById(id).checked;
+  const SENTENCE = "sounds good, I will send the deck by Friday".split(" ");
+  let timers = [], taking = false, spoken = [];
+  const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+  const announce = m => { say.textContent = m; };
+
+  function show(s, words) { live.classList.remove("gone"); paint(live, s, words); }
+  function leave(ms) { later(ms, () => live.classList.add("gone")); }
+
+  function down() {
+    if (taking) { return; }
+    clear(); taking = true; spoken = []; hold.classList.add("down");
+    show(STATES.listenEmpty); announce("Listening");
+    if (opt("optSilent")) return;
+    SENTENCE.forEach((word, i) => later(450 + i * 260, () => {
+      spoken.push(word);
+      show(Object.assign({}, STATES.listen, { w: Math.min(340, 176 + spoken.length * 30) }), spoken.join(" "));
+    }));
+  }
+  function up() {
+    if (!taking) return;
+    taking = false; hold.classList.remove("down"); clear();
+    if (!spoken.length) { show(STATES.nothing); announce("Heard nothing"); leave(2400); return; }
+    const text = spoken.join(" ") + ".";
+    show(Object.assign({}, STATES.transcribing, { p: 0 }));
+    announce("Transcribing");
+    requestAnimationFrame(() => requestAnimationFrame(() => live.style.setProperty("--p", .45)));
+    let at = 520;
+    if (opt("optClean")) { later(at, () => show(STATES.cleaning)); at += 560; }
+    later(at, () => {
+      const nice = text.charAt(0).toUpperCase() + text.slice(1);
+      if (opt("optHeld")) {
+        show(Object.assign({}, STATES.held, { tail: nice }));
+        announce("Couldn't type here. Text is ready to copy");
+        live.querySelector(".jp-act").onclick = () => { show(STATES.copied); announce("Copied"); leave(1400); };
+      } else {
+        typed.textContent = nice;
+        show(Object.assign({}, STATES.inserted, { tail: nice.split(" ").slice(-4).join(" ") }));
+        announce("Inserted"); leave(1400);
+      }
+    });
+  }
+  hold.addEventListener("pointerdown", e => { hold.setPointerCapture(e.pointerId); down(); });
+  hold.addEventListener("pointerup", up);
+  hold.addEventListener("pointercancel", up);
+  hold.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); down(); } });
+  hold.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); up(); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !live.classList.contains("gone")) { clear(); live.classList.add("gone"); } });
+  document.getElementById("optRm").addEventListener("change", e => document.getElementById("root").classList.toggle("rm", e.target.checked));
+})();
+</script>
+</body>
+</html>

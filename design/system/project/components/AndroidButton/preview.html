@@ -1,0 +1,154 @@
+<!-- @dsCard group="Dictation" height=560 subtitle="Android floating button: rest, idle, live, and the pill growing out of it. Press and hold the live phone." -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  :root { --e-out: cubic-bezier(0.23, 1, 0.32, 1); --e-exit: cubic-bezier(0.4, 0, 1, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bed); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { padding: 24px; display: grid; grid-template-columns: 300px 1fr; gap: 32px; align-items: start; }
+  .ms { font-family: "Material Symbols Rounded"; font-size: 24px; line-height: 1; font-weight: normal; font-style: normal; display: inline-block; -webkit-font-feature-settings: "liga"; font-feature-settings: "liga"; }
+
+  /* phone */
+  .phone { position: relative; width: 300px; height: 500px; border-radius: 28px; background: var(--tape); border: 1px solid var(--rule); overflow: hidden; }
+  .bar { height: 56px; display: flex; align-items: center; padding: 0 16px; font-size: 16px; line-height: 24px; font-weight: 600; border-bottom: 1px solid var(--rule); }
+  .msgs { padding: 16px; display: grid; gap: 8px; }
+  .bub { max-width: 80%; padding: 8px 12px; border-radius: 16px; font-size: 14px; line-height: 20px; background: var(--tape-sunk); border: 1px solid var(--rule); }
+  .bub.me { justify-self: end; background: var(--violet-wash); border-color: transparent; }
+  .input { position: absolute; left: 12px; right: 12px; bottom: 196px; height: 48px; border-radius: 24px; border: 2px solid var(--violet); padding: 0 16px; display: flex; align-items: center; font-size: 16px; color: var(--ink-muted); background: var(--tape); }
+  .input b { font-weight: 400; color: var(--ink); }
+  .input i { width: 2px; height: 20px; background: var(--violet); margin-left: 1px; }
+  .kbd { position: absolute; left: 0; right: 0; bottom: 0; height: 180px; background: var(--tape-sunk); border-top: 1px solid var(--rule); display: grid; grid-template-rows: repeat(4, 1fr); gap: 6px; padding: 10px 6px; }
+  .kbd div { display: flex; gap: 4px; justify-content: center; }
+  .kbd span { flex: 0 0 24px; border-radius: 6px; background: var(--tape); border: 1px solid var(--rule); }
+  .kbd .wide { flex: 0 0 140px; }
+
+  /* the floating button */
+  .fab {
+    position: absolute; right: 8px; top: 196px; width: 56px; height: 56px; border-radius: 50%;
+    display: grid; place-items: center; border: 0; padding: 0; cursor: pointer; touch-action: none; user-select: none;
+    background: var(--tape); color: var(--ink); box-shadow: var(--shadow-pill), inset 0 0 0 1px var(--rule);
+    transition: transform 140ms var(--e-out), opacity 200ms var(--e-out), background-color 140ms var(--e-out), box-shadow 140ms var(--e-out);
+  }
+  .fab:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  .fab.idle { opacity: .72; }
+  .fab.pressed { transform: scale(.97); }
+  .fab.live { background: var(--live-wash); color: var(--live); box-shadow: var(--shadow-pill), inset 0 0 0 2px var(--live); opacity: 1; }
+  .fab .dot { position: absolute; top: 9px; right: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 2px var(--live-wash); opacity: 0; transition: opacity 140ms; }
+  .fab.live .dot { opacity: 1; }
+
+  /* the touch pill: grows out of the button, origin at its right edge */
+  .tp {
+    position: absolute; right: 72px; top: 200px; height: 48px; width: 196px; border-radius: 24px;
+    display: flex; align-items: center; gap: 10px; padding: 0 16px;
+    background: var(--tape); box-shadow: var(--shadow-pill), inset 0 0 0 1px var(--rule);
+    transform-origin: right center; transform: scale(.9); opacity: 0; pointer-events: none;
+    transition: transform 150ms var(--e-exit), opacity 150ms var(--e-exit);
+    font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden;
+  }
+  .tp.on { transform: scale(1); opacity: 1; transition: transform 220ms var(--e-out), opacity 220ms var(--e-out); }
+  .tp .feed { flex: 1; height: 2px; background-image: repeating-linear-gradient(90deg, var(--violet) 0 6px, transparent 6px 14px); opacity: .55; animation: feed 1100ms linear infinite; }
+  .tp .words { flex: 1; color: var(--violet); overflow: hidden; display: flex; justify-content: flex-end; -webkit-mask-image: linear-gradient(90deg, transparent, #000 32px); mask-image: linear-gradient(90deg, transparent, #000 32px); }
+  .tp .stamp { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--ok); }
+  .tp .settled { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+  @keyframes feed { to { background-position: -56px 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .tp, .tp.on { transform: none; transition: opacity 150ms linear; }
+    .tp .feed { animation: none; }
+  }
+
+  /* state specimens */
+  .specs { display: grid; gap: 20px; }
+  .row { display: grid; grid-template-columns: 72px 1fr; gap: 16px; align-items: center; }
+  .row .fab { position: relative; right: auto; top: auto; cursor: default; }
+  h3 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
+  p { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); max-width: 46ch; }
+  .rule { height: 1px; background: var(--rule); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="phone" aria-label="Phone mock with a focused text field">
+    <div class="bar">Priya</div>
+    <div class="msgs">
+      <div class="bub">Can you send the deck tonight?</div>
+      <div class="bub me">On it</div>
+    </div>
+    <div class="input"><b id="typed"></b><i></i></div>
+    <div class="tp" id="tp" aria-hidden="true"></div>
+    <button class="fab" id="fab" aria-label="J.O.T dictation, hold to talk"><span class="ms" aria-hidden="true">mic</span><span class="dot"></span></button>
+    <div class="kbd" aria-hidden="true">
+      <div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div><span></span><span class="wide"></span><span></span></div>
+    </div>
+    <div aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden" id="say"></div>
+  </div>
+
+  <div class="specs">
+    <div class="row">
+      <div class="fab"><span class="ms" aria-hidden="true">mic</span><span class="dot"></span></div>
+      <div><h3>Rest</h3><p>56 dp tape disc on the screen edge, only while an editable field has focus. Drag to move; it snaps to the nearest edge on a spring and remembers.</p></div>
+    </div>
+    <div class="rule"></div>
+    <div class="row">
+      <div class="fab idle"><span class="ms" aria-hidden="true">mic</span><span class="dot"></span></div>
+      <div><h3>Idle</h3><p>After 3 s untouched it drops to 72% opacity. Any touch brings it back at once.</p></div>
+    </div>
+    <div class="rule"></div>
+    <div class="row">
+      <div class="fab live"><span class="ms" aria-hidden="true">mic</span><span class="dot"></span></div>
+      <div><h3>Live</h3><p>Held: live-wash disc, 2 dp live ring, the red mouth dot. The 48 dp pill grows out to the left in 220 ms. The keyboard stays up; the button never takes focus.</p></div>
+    </div>
+    <div class="rule"></div>
+    <div class="row">
+      <div style="width:56px;height:56px;border-radius:50%;border:1px dashed var(--fold)"></div>
+      <div><h3>Service off</h3><p>No button at all. J.O.T's home screen says "Typing is off" and reopens the disclosure.</p></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const fab = document.getElementById("fab"), tp = document.getElementById("tp"), typed = document.getElementById("typed"), say = document.getElementById("say");
+  const words = "sending it now, give me ten minutes".split(" ");
+  let timers = [], idleT, said = [], live = false;
+  const later = (ms, f) => timers.push(setTimeout(f, ms));
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+  function idleSoon() { clearTimeout(idleT); fab.classList.remove("idle"); idleT = setTimeout(() => fab.classList.add("idle"), 3000); }
+  function down() {
+    if (live) return; live = true; clear(); said = [];
+    fab.classList.add("pressed", "live"); fab.classList.remove("idle");
+    tp.innerHTML = '<span class="feed"></span>'; tp.style.width = "140px"; tp.classList.add("on"); say.textContent = "Listening";
+    words.forEach((w, i) => later(420 + i * 260, () => {
+      said.push(w);
+      tp.innerHTML = '<span class="words"><span>' + said.join(" ") + '</span></span>';
+      tp.style.width = Math.min(196, 140 + said.length * 12) + "px";
+    }));
+  }
+  function up() {
+    if (!live) return; live = false; clear();
+    fab.classList.remove("pressed", "live");
+    if (!said.length) { tp.innerHTML = '<span class="settled" style="color:var(--ink-muted)">Heard nothing</span>'; say.textContent = "Heard nothing"; later(2400, () => tp.classList.remove("on")); idleSoon(); return; }
+    const text = said.join(" ").replace(/^./, c => c.toUpperCase()) + ".";
+    tp.innerHTML = '<span class="settled">Transcribing</span>'; say.textContent = "Transcribing";
+    later(500, () => {
+      typed.textContent = text;
+      tp.innerHTML = '<span class="stamp">INSERTED</span><span class="settled">' + said.slice(-3).join(" ") + '.</span>';
+      say.textContent = "Inserted";
+      later(1400, () => tp.classList.remove("on"));
+    });
+    idleSoon();
+  }
+  fab.addEventListener("pointerdown", e => { fab.setPointerCapture(e.pointerId); down(); });
+  fab.addEventListener("pointerup", up);
+  fab.addEventListener("pointercancel", up);
+  fab.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); down(); } });
+  fab.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); up(); } });
+  idleSoon();
+})();
+</script>
+</body>
+</html>

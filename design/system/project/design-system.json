@@ -1,0 +1,92 @@
+{
+  "v": 3,
+  "layout": "files",
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-04T03:32:01Z"
+  },
+  "title": "J.O.T",
+  "namespace": "Jot",
+  "libraries": [],
+  "sections": {},
+  "groups": [
+    "Wireframes"
+  ],
+  "assetGroups": {
+    "Wireframes": {
+      "name": "Wireframes",
+      "tile": "l",
+      "order": [
+        "01-dictation-windows.svg",
+        "02-dictation-android.svg",
+        "03-android-onboarding.svg",
+        "04-library-windows-history.svg",
+        "05-library-windows-sections.svg",
+        "06-library-android.svg",
+        "07-meetings.svg",
+        "08-model-download.svg"
+      ],
+      "files": {
+        "01-dictation-windows.svg": {
+          "name": "01-dictation-windows.svg",
+          "blob": "7285a825063eaaef26d14d8becefd001",
+          "size": 25554,
+          "type": "image/svg+xml"
+        },
+        "02-dictation-android.svg": {
+          "name": "02-dictation-android.svg",
+          "blob": "83b5297b88bc3c2dece4b12df588f5c8",
+          "size": 34566,
+          "type": "image/svg+xml"
+        },
+        "03-android-onboarding.svg": {
+          "name": "03-android-onboarding.svg",
+          "blob": "e01446a7503736f401dba2d1ff1a1343",
+          "size": 22726,
+          "type": "image/svg+xml"
+        },
+        "04-library-windows-history.svg": {
+          "name": "04-library-windows-history.svg",
+          "blob": "1242a56f80e07945af73dcc7fc6a1ef7",
+          "size": 15977,
+          "type": "image/svg+xml"
+        },
+        "05-library-windows-sections.svg": {
+          "name": "05-library-windows-sections.svg",
+          "blob": "d67efd16943f892c9b540c7f2ae5f6b5",
+          "size": 36601,
+          "type": "image/svg+xml"
+        },
+        "06-library-android.svg": {
+          "name": "06-library-android.svg",
+          "blob": "fb54d532c2dad4f29c733c4128256438",
+          "size": 28132,
+          "type": "image/svg+xml"
+        },
+        "07-meetings.svg": {
+          "name": "07-meetings.svg",
+          "blob": "0d8ed40ecfc96a16bf4e93f7c28da070",
+          "size": 20152,
+          "type": "image/svg+xml"
+        },
+        "08-model-download.svg": {
+          "name": "08-model-download.svg",
+          "blob": "146c5e11c7a2e213f23193e0d91c91f5",
+          "size": 17755,
+          "type": "image/svg+xml"
+        }
+      }
+    }
+  },
+  "blobs": {},
+  "docs": {
+    "readme": "project/README.md",
+    "sections": []
+  },
+  "lastChange": {
+    "by": "Siddhant Sancheti",
+    "at": "2026-12-04T03:32:01Z",
+    "via": "Claude Code",
+    "note": "First version: Steno Tape tokens, pill and Android button previews, Library components, eight wireframes."
+  }
+}

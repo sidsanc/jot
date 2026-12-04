@@ -1,0 +1,90 @@
+<!-- @dsCard group="Dictation" height=380 subtitle="Shown for the whole of a meeting you started. Recording, paused, writing notes, and notes failed." -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --e-out: cubic-bezier(0.23, 1, 0.32, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bed); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { padding: 24px; display: grid; gap: 18px; }
+  .mp {
+    height: 40px; display: inline-flex; align-items: center; gap: 10px; padding: 0 6px 0 14px; border-radius: 20px;
+    background: var(--live-wash); box-shadow: var(--shadow-pill), inset 0 0 0 1px var(--rule);
+    transition: background-color 200ms var(--e-out), width 200ms var(--e-out);
+  }
+  .mp.quiet { background: var(--tape); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--live); flex: none; }
+  .dot.paused { background: transparent; box-shadow: inset 0 0 0 2px var(--ink-muted); }
+  .dot.ink { background: var(--ink); }
+  .lab { font-size: 14px; line-height: 20px; }
+  .clock { font-family: var(--font-mono); font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; color: var(--ink); min-width: 5ch; }
+  .btn {
+    height: 28px; padding: 0 12px; border-radius: 14px; border: 0; cursor: pointer; font: 600 13px/18px var(--font-sans);
+    background: var(--tape); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); transition: transform 140ms var(--e-out);
+  }
+  .btn.stop { background: var(--ink); color: var(--tape); box-shadow: none; }
+  .btn:active { transform: scale(.97); }
+  .btn:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  .base { width: 88px; height: 2px; background: var(--rule); border-radius: 1px; position: relative; overflow: hidden; }
+  .base i { position: absolute; inset: 0 auto 0 0; width: 62%; background: var(--violet); }
+  .row { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; }
+  .row h3 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
+  .row p { margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  .banner {
+    display: flex; gap: 12px; align-items: center; padding: 12px 12px 12px 16px; border-radius: 12px;
+    background: var(--danger-wash); color: var(--ink); max-width: 560px;
+  }
+  .banner .t { flex: 1; font-size: 14px; line-height: 20px; }
+  .banner .t b { display: block; font-weight: 600; color: var(--danger); }
+  .banner .retry { background: var(--tape); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row">
+    <div><h3>Recording</h3><p>Live, interactive. Pause and Stop work.</p></div>
+    <div><div class="mp" id="mp" role="group" aria-label="Meeting recording">
+      <span class="dot" id="dot"></span><span class="lab" id="lab">Meeting</span><span class="clock" id="clock">0:00</span>
+      <button class="btn" id="pause">Pause</button><button class="btn stop" id="stop">Stop</button>
+    </div></div>
+  </div>
+  <div class="row">
+    <div><h3>Paused</h3><p>Tape body, hollow dot. The mic is closed.</p></div>
+    <div><div class="mp quiet"><span class="dot paused"></span><span class="lab">Paused</span><span class="clock">12:07</span><button class="btn">Resume</button><button class="btn stop">Stop</button></div></div>
+  </div>
+  <div class="row">
+    <div><h3>Writing notes</h3><p>After Stop: transcript, then notes.</p></div>
+    <div><div class="mp quiet" style="padding-right:14px"><span class="dot ink"></span><span class="lab">Writing notes</span><span class="base"><i></i></span></div></div>
+  </div>
+  <div class="row">
+    <div><h3>Notes failed</h3><p>In the Library. Nothing is lost.</p></div>
+    <div class="banner" role="alert">
+      <div class="t"><b>Notes didn't finish</b>The audio and transcript are kept. Try again when the provider is back.</div>
+      <button class="btn retry">Retry notes</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  let s = 754, paused = false;
+  const clock = document.getElementById("clock"), dot = document.getElementById("dot"), lab = document.getElementById("lab"), mp = document.getElementById("mp"), pause = document.getElementById("pause"), stop = document.getElementById("stop");
+  const fmt = n => Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+  clock.textContent = fmt(s);
+  setInterval(() => { if (!paused && stop.dataset.done !== "1") { s++; clock.textContent = fmt(s); } }, 1000);
+  pause.onclick = () => {
+    paused = !paused;
+    pause.textContent = paused ? "Resume" : "Pause";
+    lab.textContent = paused ? "Paused" : "Meeting";
+    dot.className = "dot" + (paused ? " paused" : "");
+    mp.classList.toggle("quiet", paused);
+  };
+  stop.onclick = () => {
+    stop.dataset.done = "1"; mp.classList.add("quiet"); dot.className = "dot ink"; lab.textContent = "Writing notes";
+    pause.remove(); stop.remove(); clock.remove();
+    const b = document.createElement("span"); b.className = "base"; b.innerHTML = "<i></i>"; mp.appendChild(b); mp.style.paddingRight = "14px";
+  };
+})();
+</script>
+</body>
+</html>

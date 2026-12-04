@@ -1,0 +1,61 @@
+<!-- @dsCard group="Controls" height=300 subtitle="WinUI (radius 4) and Material 3 (full pill). One violet action per view." -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --e-out: cubic-bezier(0.23, 1, 0.32, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bed); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { padding: 24px; display: grid; gap: 24px; }
+  h3 { margin: 0 0 10px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  button { font: 600 13px/18px var(--font-sans); border: 0; cursor: pointer; transition: transform 140ms var(--e-out), background-color 140ms; }
+  button:active { transform: scale(.97); }
+  button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  button:disabled { opacity: .38; cursor: default; transform: none; }
+  /* WinUI */
+  .w { height: 32px; padding: 0 12px; border-radius: 4px; }
+  .w.pri { background: var(--violet); color: var(--on-violet); }
+  .w.pri:hover:not(:disabled) { background: var(--violet-press); }
+  .w.sec { background: var(--tape); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
+  .w.sec:hover:not(:disabled) { background: var(--tape-sunk); }
+  .w.sub { background: transparent; color: var(--violet); }
+  .w.sub:hover:not(:disabled) { background: var(--violet-wash); }
+  .w.dan { background: var(--danger); color: #fff; }
+  [data-theme="dark"] .w.dan { color: #2a0f0c; }
+  /* Material 3 */
+  .m { height: 40px; padding: 0 24px; border-radius: 20px; font-size: 14px; line-height: 20px; }
+  .m.filled { background: var(--violet); color: var(--on-violet); }
+  .m.tonal { background: var(--violet-wash); color: var(--ink); }
+  .m.out { background: transparent; color: var(--violet); box-shadow: inset 0 0 0 1px var(--fold); }
+  .m.text { background: transparent; color: var(--violet); padding: 0 12px; }
+  .note { font-size: 12px; line-height: 16px; color: var(--ink-muted); margin: 8px 0 0; max-width: 64ch; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h3>Windows (WinUI 3)</h3>
+    <div class="row">
+      <button class="w pri">Download model</button>
+      <button class="w sec">Choose folder</button>
+      <button class="w sub">Copy</button>
+      <button class="w dan">Delete all history</button>
+      <button class="w pri" disabled>Download model</button>
+    </div>
+    <p class="note">AccentButtonStyle maps to violet. Destructive buttons appear only inside a confirmation that names what is removed.</p>
+  </div>
+  <div>
+    <h3>Android (Material 3)</h3>
+    <div class="row">
+      <button class="m filled">Continue</button>
+      <button class="m tonal">Try a take</button>
+      <button class="m out">Not now</button>
+      <button class="m text">Open settings</button>
+    </div>
+    <p class="note">48 dp touch target around each. Press scales to 0.97 in 140 ms; nothing bounces.</p>
+  </div>
+</div>
+</body>
+</html>

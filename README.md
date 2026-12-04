@@ -25,6 +25,8 @@ These are the product rules:
 | `docs/THREAT_MODEL.md` | What J.O.T defends against |
 | `docs/PRIVACY.md` | What stays on the device |
 | `docs/RUNBOOK.md` | How to build and test the engine |
+| `docs/DESIGN.md` | Design system: tokens, the pill, the Android button, wireframes |
+| `design/` | Token source, Penpot tokens, wireframe sheets |
 | `engine/` | Shared session engine. Windows and Android shells call it |
 
 Windows and Android are the first shells. macOS follows them. iOS is last: a keyboard the user dictates from, with an off-screen session so recording does not bounce into this app.

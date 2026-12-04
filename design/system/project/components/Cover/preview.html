@@ -1,0 +1,52 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 288px; }
+  body { position: relative; width: 960px; background: var(--bed); overflow: hidden; font-family: var(--font-sans); }
+  svg { position: absolute; inset: 0; }
+  .v { fill: var(--violet); }
+  .w { fill: var(--violet-wash); }
+  .k { fill: var(--ink); }
+  .t { fill: var(--tape); }
+  .l { fill: var(--live); }
+  .feed { stroke: var(--violet); stroke-width: 2; stroke-dasharray: 6 8; fill: none; }
+  .base { stroke: var(--rule); stroke-width: 2; }
+  .prog { stroke: var(--violet); stroke-width: 2; }
+  .text { position: absolute; left: 40px; bottom: 36px; max-width: 440px; }
+  .name { margin: 0; font-family: var(--font-display); font-size: 120px; line-height: .92; font-weight: 700; letter-spacing: -.02em; color: var(--ink); }
+  .tag { margin: 12px 0 0; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+</style>
+</head>
+<body>
+<!--
+  blocks: violet 324x196 (slab, bleeds top/right), violet-wash 128x152, ink 468x116 (bleeds right/bottom), tape strips at pill-height 40, live as the one 10px mouth dot.
+  arrangement: tall violet slab with a wash satellite and an ink floor; tape strips are laid across the blocks the way history strips lie on the bed.
+  pattern: literal motif, the tape: capsules at radius-pill (20) with the feed dash (6 on, 8 off) and a baseline at 45%, chosen because the README's one idea is "speech becomes tape".
+  steps and radii: gaps of space-4 (16) and space-5 (24), x from 512 (space-8 x 8), block corners radius-lg (16), strips radius-pill (20).
+-->
+<svg width="960" height="288" viewBox="0 0 960 288" aria-hidden="true">
+  <rect class="v" x="656" y="-20" width="324" height="196" rx="16"/>
+  <rect class="w" x="512" y="24" width="128" height="152" rx="16"/>
+  <rect class="k" x="512" y="192" width="468" height="116" rx="16"/>
+
+  <rect class="t" x="544" y="48" width="376" height="40" rx="20"/>
+  <circle class="l" cx="568" cy="68" r="5"/>
+  <line class="feed" x1="586" y1="68" x2="896" y2="68"/>
+
+  <rect class="t" x="592" y="112" width="296" height="40" rx="20"/>
+  <line class="base" x1="612" y1="140" x2="868" y2="140"/>
+  <line class="prog" x1="612" y1="140" x2="727" y2="140"/>
+
+  <rect class="t" x="544" y="216" width="232" height="40" rx="20"/>
+  <rect class="v" x="792" y="216" width="128" height="40" rx="20"/>
+</svg>
+<div class="text">
+  <h1 class="name">J.O.T</h1>
+  <p class="tag">Hold, speak, let go. Your words land where you were typing.</p>
+</div>
+</body>
+</html>
