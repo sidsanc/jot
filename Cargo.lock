@@ -480,6 +480,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "jot-macos"
+version = "0.1.0"
+dependencies = [
+ "jot-engine",
+]
+
+[[package]]
 name = "jot-windows"
 version = "0.1.0"
 dependencies = [
