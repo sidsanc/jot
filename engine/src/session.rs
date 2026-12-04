@@ -3,7 +3,7 @@
 use crate::capture::{Capture, MemoryCapture};
 use crate::library::{HistoryHow, Library, Meeting};
 use crate::resolver::resolve;
-use crate::rewrite::{PassthroughRewrite, Rewrite};
+use crate::rewrite::{PassthroughRewrite, Rewrite, RewriteError};
 use crate::speech::Speech;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,7 +50,7 @@ struct Pending {
     outcome: Outcome,
 }
 
-pub struct Session<S: Speech> {
+pub struct Session<S: Speech, R: Rewrite = PassthroughRewrite> {
     speech: S,
     library: Library,
     phase: Phase,
@@ -59,11 +59,17 @@ pub struct Session<S: Speech> {
     pending: Vec<Pending>,
     meeting: bool,
     capture: MemoryCapture,
-    rewrite: PassthroughRewrite,
+    rewrite: R,
 }
 
-impl<S: Speech> Session<S> {
+impl<S: Speech> Session<S, PassthroughRewrite> {
     pub fn new(speech: S) -> Self {
+        Self::with_rewrite(speech, PassthroughRewrite::new())
+    }
+}
+
+impl<S: Speech, R: Rewrite> Session<S, R> {
+    pub fn with_rewrite(speech: S, rewrite: R) -> Self {
         Self {
             speech,
             library: Library::new(),
@@ -73,7 +79,7 @@ impl<S: Speech> Session<S> {
             pending: Vec::new(),
             meeting: false,
             capture: MemoryCapture::new(),
-            rewrite: PassthroughRewrite::new(),
+            rewrite,
         }
     }
 
@@ -91,6 +97,10 @@ impl<S: Speech> Session<S> {
 
     pub fn set_rewrite_enabled(&mut self, enabled: bool) {
         self.rewrite.set_enabled(enabled);
+    }
+
+    pub fn rewrite_enabled(&self) -> bool {
+        self.rewrite.enabled()
     }
 
     pub fn begin_meeting(&mut self) {
@@ -165,11 +175,14 @@ impl<S: Speech> Session<S> {
                 notes_failed: false,
             });
         }
-        let rewrite_skipped = self.rewrite.enabled();
-        let text = if rewrite_skipped {
-            self.rewrite.rewrite(&resolved.text)
+        let attempt = self.rewrite.enabled() && !resolved.used_snippet;
+        let (text, rewrite_skipped) = if attempt {
+            match self.rewrite.rewrite(&resolved.text) {
+                Ok(cleaned) if !cleaned.trim().is_empty() => (cleaned, false),
+                Ok(_) | Err(RewriteError) => (resolved.text, true),
+            }
         } else {
-            resolved.text
+            (resolved.text, true)
         };
         let outcome = Outcome {
             take_id: active.id,
@@ -265,6 +278,67 @@ mod tests {
         session.start_in_app(app).unwrap();
         session.push_audio(&[1, 2, 3]).unwrap();
         session.stop().unwrap()
+    }
+
+    fn speak_any<R: Rewrite>(session: &mut Session<FixedSpeech, R>) -> Outcome {
+        session.start_in_app(None).unwrap();
+        session.push_audio(&[1, 2, 3]).unwrap();
+        session.stop().unwrap()
+    }
+
+    struct ReplacingRewrite {
+        text: String,
+    }
+
+    impl ReplacingRewrite {
+        fn new(text: &str) -> Self {
+            Self { text: text.into() }
+        }
+    }
+
+    impl Rewrite for ReplacingRewrite {
+        fn enabled(&self) -> bool {
+            true
+        }
+
+        fn set_enabled(&mut self, _enabled: bool) {}
+
+        fn rewrite(&mut self, _text: &str) -> Result<String, RewriteError> {
+            Ok(self.text.clone())
+        }
+    }
+
+    struct FailingRewrite;
+
+    impl Rewrite for FailingRewrite {
+        fn enabled(&self) -> bool {
+            true
+        }
+
+        fn set_enabled(&mut self, _enabled: bool) {}
+
+        fn rewrite(&mut self, _text: &str) -> Result<String, RewriteError> {
+            Err(RewriteError)
+        }
+    }
+
+    struct TakeCleanup;
+
+    impl Rewrite for TakeCleanup {
+        fn enabled(&self) -> bool {
+            true
+        }
+
+        fn set_enabled(&mut self, _enabled: bool) {}
+
+        fn rewrite(&mut self, text: &str) -> Result<String, RewriteError> {
+            assert!(text.contains("transcriptors"));
+            assert!(text.contains("https://github.com/nutanc/openvoiceflow"));
+            Ok(
+                "The current transcripts are not very efficient.\n\nIt should always be a two-step process:\n\n1. Speech-to-text.\n2. Language models."
+                    .to_string(),
+            )
+        }
     }
 
     #[test]
@@ -366,12 +440,57 @@ mod tests {
     }
 
     #[test]
-    fn rewrite_flag_does_not_drop_the_transcript() {
+    fn a_disabled_cleanup_leaves_the_text_alone() {
         let mut session = session("raw words");
-        session.set_rewrite_enabled(true);
         let outcome = speak(&mut session, None);
         assert!(outcome.rewrite_skipped);
         assert_eq!(outcome.text, "raw words");
+    }
+
+    #[test]
+    fn an_enabled_cleanup_replaces_the_text() {
+        let mut session = Session::with_rewrite(
+            FixedSpeech::new("raw words"),
+            ReplacingRewrite::new("Clean words."),
+        );
+        let outcome = speak_any(&mut session);
+        assert!(!outcome.rewrite_skipped);
+        assert_eq!(outcome.text, "Clean words.");
+    }
+
+    #[test]
+    fn a_failing_cleanup_keeps_the_resolved_transcript() {
+        let mut session = Session::with_rewrite(
+            FixedSpeech::new("raw words"),
+            FailingRewrite,
+        );
+        let outcome = speak_any(&mut session);
+        assert!(outcome.rewrite_skipped);
+        assert_eq!(outcome.text, "raw words");
+    }
+
+    #[test]
+    fn this_take_uses_the_cleanup_text_without_a_network() {
+        let raw = "The current transcriptors are not very efficient in it to work on the models. like how openWhispr, SpeakType, https://github.com/nutanc/openvoiceflow";
+        let mut session = Session::with_rewrite(FixedSpeech::new(raw), TakeCleanup);
+        let outcome = speak_any(&mut session);
+        assert!(!outcome.rewrite_skipped);
+        assert!(outcome.text.contains("\n\n"));
+        assert!(outcome.text.contains("1. Speech-to-text"));
+        assert!(outcome.text.contains("2. Language models"));
+    }
+
+    #[test]
+    fn a_snippet_skips_cleanup() {
+        let mut session = Session::with_rewrite(
+            FixedSpeech::new("ship it period"),
+            ReplacingRewrite::new("should not be used"),
+        );
+        session.library_mut().add_snippet("ship it.", "Shipped.");
+        let outcome = speak_any(&mut session);
+        assert!(outcome.used_snippet);
+        assert!(outcome.rewrite_skipped);
+        assert_eq!(outcome.text, "Shipped.");
     }
 
     #[test]

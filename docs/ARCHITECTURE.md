@@ -9,11 +9,11 @@ The engine is a Rust library, `jot-engine`, with a small C ABI added when the fi
 | Unit | Job |
 |---|---|
 | Session | Starts, cancels, and finishes a take. Phases are idle, listening, transcribing, resolving, and delivering. |
-| Speech | Turns 16 kHz mono audio into partial and final text. A model-backed take cannot start until a model path and digest are present. Windows loads ggml-tiny in-process after the SHA-256 matches, and does not spawn a whisper program. The Android recognizer is one Speech adapter. It reports partials and one final string. It does not own a second take. |
+| Speech | Turns 16 kHz mono audio into partial and final text. A model-backed take cannot start until a model path and digest are present. Windows loads ggml-small in-process after the SHA-256 matches. ggml-base and ggml-tiny stay selectable. Quiet gaps are shortened before the model runs, and a short product-word prompt biases names such as iOS, WinUI, and Picture in Picture. Cleanup fixes punctuation only and does not replace words. It does not spawn a whisper program. The Android recognizer is one Speech adapter. It reports partials and one final string. It does not own a second take. |
 | Resolver | Applies spoken punctuation, then a snippet match, then records the per-app style. |
 | Library | Dictionary, snippets, styles, history, and meetings in one private folder per device. |
 | Meetings | Keeps audio only after an explicit start. Notes can be retried without a new recording. |
-| Rewrite | Off until the user enables it and supplies a key. Receives text, never audio. |
+| Cleanup | The second step of every take. The user chooses local, a cloud preset, self-hosted, enterprise, or bring-your-own-key. Receives text, never audio. Local speech audio does not leave the machine. A cloud, self-hosted, or enterprise choice sends the transcript text only after that choice is saved. |
 
 A shell captures audio, paints the listening surface, inserts text, and opens the library window.
 
@@ -41,7 +41,7 @@ shell start
     -> Speech final text
     -> drop audio, unless a meeting is recording
     -> Resolver
-    -> optional Rewrite
+    -> Cleanup, or the resolved transcript when cleanup is skipped
     -> shell inserts, or holds the text for Copy
     -> Library records history only after insert or Copy
 ```

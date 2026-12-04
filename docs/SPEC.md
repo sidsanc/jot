@@ -17,7 +17,7 @@ On iOS, last, they stay in the app they are writing in. They tap the microphone 
 1. The shell starts a session. The listening surface appears before any text exists.
 2. The shell streams 16 kHz mono audio. Partials update the surface. A second start cancels the take in progress.
 3. On stop, the engine asks for the final transcript and drops the audio, unless a meeting is in progress.
-4. Spoken punctuation is applied. If the whole utterance matches a snippet, that expansion is the result and style and rewrite are skipped. Otherwise the per-app style is recorded. Rewrite runs only when the user has turned it on, and it receives text, never audio.
+4. Spoken punctuation is applied. If the whole utterance matches a snippet, that expansion is the result and style and cleanup are skipped. Otherwise the per-app style is recorded. Cleanup is the second step. It receives the transcript text, never the audio. The user chooses where it runs: a local model, a cloud preset with their own key, a self-hosted OpenAI-compatible endpoint, or an enterprise account. Until that choice is made, or if cleanup fails or times out, the resolved transcript is what gets inserted.
 5. The shell inserts the result. History records the take only after the insert succeeds. If the field changed, is secure, or cannot be verified, the text stays on the surface with Copy. History waits for that copy.
 6. Cancel drops the take. Nothing is inserted and nothing is stored.
 
@@ -44,7 +44,7 @@ The user can delete any of these.
 - Speech model missing: a take cannot start. The first launch shows download progress.
 - Insert failed: text stays available to copy.
 - Android service off: the button opens the disclosure again.
-- Rewrite failed or timed out: the resolved transcript is inserted, and the surface says rewrite was skipped.
+- Cleanup failed, timed out, or not available for the chosen mode: the resolved transcript is inserted, and the surface says cleanup was skipped.
 - A new take cancels the one still in progress. The cancelled take is not stored.
 
 ## First build

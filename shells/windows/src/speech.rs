@@ -11,9 +11,37 @@ use whisper_rs::{
     FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters,
 };
 
-/// Published SHA-256 of ggml-tiny.bin from ggerganov/whisper.cpp.
-pub const MODEL_SHA256: &str = "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21";
-const MODEL_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin";
+pub struct SpeechModel {
+    pub file_name: &'static str,
+    pub sha256: &'static str,
+    pub url: &'static str,
+}
+
+pub const TINY: SpeechModel = SpeechModel {
+    file_name: "ggml-tiny.bin",
+    sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
+};
+
+pub const BASE: SpeechModel = SpeechModel {
+    file_name: "ggml-base.bin",
+    sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+};
+
+pub const SMALL: SpeechModel = SpeechModel {
+    file_name: "ggml-small.bin",
+    sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
+};
+
+pub fn selected_model() -> &'static SpeechModel {
+    match std::env::var("JOT_SPEECH_MODEL").ok().as_deref() {
+        Some("tiny") => &TINY,
+        Some("base") => &BASE,
+        _ => &SMALL,
+    }
+}
 
 pub struct WhisperSpeech {
     context: WhisperContext,
@@ -22,7 +50,8 @@ pub struct WhisperSpeech {
 
 impl WhisperSpeech {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let matches = digest_matches(path, MODEL_SHA256).map_err(|err| err.to_string())?;
+        let expected = digest_for(path)?;
+        let matches = digest_matches(path, expected).map_err(|err| err.to_string())?;
         if !matches {
             return Err("model digest does not match".to_string());
         }
@@ -60,7 +89,7 @@ impl Speech for WhisperSpeech {
     }
 
     fn finish(&mut self) -> String {
-        let samples = std::mem::take(&mut self.samples);
+        let samples = trim_silence(&std::mem::take(&mut self.samples));
         if samples.len() < 1_600 {
             return String::new();
         }
@@ -72,6 +101,44 @@ impl Speech for WhisperSpeech {
             }
         }
     }
+}
+
+/// Drop leading and trailing quiet frames, and shorten long quiet gaps.
+/// Whisper invents words when a take is mostly silence.
+fn trim_silence(samples: &[f32]) -> Vec<f32> {
+    const FRAME: usize = 480;
+    const THRESHOLD: f32 = 0.015;
+    const KEPT_GAP: usize = 3_200;
+    if samples.len() < FRAME {
+        return samples.to_vec();
+    }
+    let voiced: Vec<bool> = samples
+        .chunks(FRAME)
+        .map(|frame| {
+            let energy = frame.iter().map(|sample| sample.abs()).sum::<f32>() / frame.len() as f32;
+            energy >= THRESHOLD
+        })
+        .collect();
+    let Some(first) = voiced.iter().position(|frame| *frame) else {
+        return Vec::new();
+    };
+    let last = voiced.iter().rposition(|frame| *frame).unwrap_or(first);
+    let mut kept = Vec::new();
+    let mut quiet = 0usize;
+    for (index, frame) in voiced.iter().enumerate().take(last + 1).skip(first) {
+        let start = index * FRAME;
+        let end = (start + FRAME).min(samples.len());
+        if *frame {
+            quiet = 0;
+            kept.extend_from_slice(&samples[start..end]);
+        } else {
+            quiet += end - start;
+            if quiet <= KEPT_GAP {
+                kept.extend_from_slice(&samples[start..end]);
+            }
+        }
+    }
+    kept
 }
 
 fn transcribe(context: &WhisperContext, samples: &[f32]) -> Result<String, String> {
@@ -89,6 +156,7 @@ fn transcribe(context: &WhisperContext, samples: &[f32]) -> Result<String, Strin
     params.set_no_context(true);
     params.set_no_timestamps(true);
     params.set_suppress_blank(true);
+    params.set_initial_prompt("J.O.T dictation. iOS, macOS, WinUI, Picture in Picture, keyboard pill, overlay, session.rs, hotkey.");
     params.set_print_special(false);
     params.set_print_progress(false);
     params.set_print_realtime(false);
@@ -114,32 +182,46 @@ fn transcribe(context: &WhisperContext, samples: &[f32]) -> Result<String, Strin
 }
 
 pub fn model_path() -> PathBuf {
+    models_dir().join(selected_model().file_name)
+}
+
+fn models_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("jot").join("models").join("ggml-tiny.bin")
+    base.join("jot").join("models")
 }
 
-/// Use the model already on disk when its digest matches. Otherwise download
-/// it over HTTPS and keep it only when the digest matches.
+fn digest_for(path: &Path) -> Result<&'static str, String> {
+    match path.file_name().and_then(|name| name.to_str()) {
+        Some("ggml-tiny.bin") => Ok(TINY.sha256),
+        Some("ggml-base.bin") => Ok(BASE.sha256),
+        Some("ggml-small.bin") => Ok(SMALL.sha256),
+        _ => Err("unknown speech model".to_string()),
+    }
+}
+
+/// Use the selected model when its digest matches. Otherwise download it
+/// over HTTPS and keep it only when the digest matches.
 pub fn ensure_model() -> Result<PathBuf, String> {
+    let model = selected_model();
     let path = model_path();
-    if path.is_file() && digest_matches(&path, MODEL_SHA256).unwrap_or(false) {
+    if path.is_file() && digest_matches(&path, model.sha256).unwrap_or(false) {
         return Ok(path);
     }
     if path.exists() {
         let _ = std::fs::remove_file(&path);
     }
     eprintln!("Downloading the speech model.");
-    download(MODEL_URL, &path)?;
-    if !digest_matches(&path, MODEL_SHA256).unwrap_or(false) {
+    download(model.url, &path, model.sha256)?;
+    if !digest_matches(&path, model.sha256).unwrap_or(false) {
         let _ = std::fs::remove_file(&path);
         return Err("model digest does not match".to_string());
     }
     Ok(path)
 }
 
-fn download(url: &str, dest: &Path) -> Result<(), String> {
+fn download(url: &str, dest: &Path, expected_sha256: &str) -> Result<(), String> {
     let parent = dest.parent().ok_or("model folder is missing")?;
     std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     let partial = dest.with_extension("bin.partial");
@@ -181,7 +263,7 @@ fn download(url: &str, dest: &Path) -> Result<(), String> {
     file.sync_all().ok();
     drop(file);
     let actual = file_sha256(&partial).map_err(|err| err.to_string())?;
-    if !actual.eq_ignore_ascii_case(MODEL_SHA256) {
+    if !actual.eq_ignore_ascii_case(expected_sha256) {
         let _ = std::fs::remove_file(&partial);
         return Err("model digest does not match".to_string());
     }
@@ -192,6 +274,22 @@ fn download(url: &str, dest: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silence_around_a_tone_is_removed() {
+        let mut samples = vec![0.0f32; 16_000];
+        for sample in samples.iter_mut().skip(8_000).take(1_600) {
+            *sample = 0.2;
+        }
+        let kept = trim_silence(&samples);
+        assert!(kept.len() < 4_000);
+        assert!(kept.iter().any(|sample| *sample > 0.1));
+    }
+
+    #[test]
+    fn a_silent_buffer_becomes_empty() {
+        assert!(trim_silence(&vec![0.0; 8_000]).is_empty());
+    }
 
     fn wav_samples(path: &Path) -> Vec<i16> {
         let bytes = std::fs::read(path).expect("sample wav");
@@ -212,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "loads ggml-tiny and transcribes a sample"]
+    #[ignore = "loads the selected speech model and transcribes a sample"]
     fn a_known_clip_transcribes() {
         let wav = PathBuf::from(std::env::var("JOT_SAMPLE").expect("JOT_SAMPLE"));
         let mut speech = WhisperSpeech::open(&model_path()).expect("model");

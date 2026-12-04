@@ -1,12 +1,16 @@
 // Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// Optional text rewrite. Audio never reaches this port.
+/// Second step of a take. Audio never reaches this port.
 pub trait Rewrite {
     fn enabled(&self) -> bool;
     fn set_enabled(&mut self, enabled: bool);
-    /// Returns the resolved text unchanged when no provider is configured.
-    fn rewrite(&mut self, text: &str) -> String;
+    /// Cleaned text, or an error so the caller keeps the resolved transcript.
+    fn rewrite(&mut self, text: &str) -> Result<String, RewriteError>;
 }
+
+/// Cleanup could not return text. The message must not contain the transcript.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RewriteError;
 
 /// Stub. Enabling it does not call a provider.
 #[derive(Debug, Default)]
@@ -29,8 +33,8 @@ impl Rewrite for PassthroughRewrite {
         self.enabled = enabled;
     }
 
-    fn rewrite(&mut self, text: &str) -> String {
-        text.to_string()
+    fn rewrite(&mut self, text: &str) -> Result<String, RewriteError> {
+        Ok(text.to_string())
     }
 }
 
@@ -48,6 +52,6 @@ mod tests {
     fn an_enabled_stub_returns_the_same_text() {
         let mut rewrite = PassthroughRewrite::new();
         rewrite.set_enabled(true);
-        assert_eq!(rewrite.rewrite("hello."), "hello.");
+        assert_eq!(rewrite.rewrite("hello.").unwrap(), "hello.");
     }
 }
