@@ -12,11 +12,13 @@ jot-engine = { path = "../../engine" }
 
 [target.'cfg(windows)'.dependencies]
 arboard = "3"
-ureq = "2"
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }
 whisper-rs = "0.16"
 windows = { version = "0.58", features = [
     "Win32_Foundation",
     "Win32_Media_Audio",
+    "Win32_Security_Credentials",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
     "Win32_UI_Input_KeyboardAndMouse",

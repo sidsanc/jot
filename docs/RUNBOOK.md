@@ -49,7 +49,19 @@ Accept the disclosure, allow the microphone, and turn on the J.O.T accessibility
 
 ## Speech model
 
-Windows loads `ggml-tiny.bin` in-process. Building that shell compiles whisper.cpp, so CMake and a C++ compiler have to be on PATH. The first launch downloads the model over HTTPS into `%LOCALAPPDATA%\jot\models\` and keeps the file only when its SHA-256 is `be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21`. A mismatch deletes the file and the hotkey does not start a take. Later launches do not use the network. The shell does not run a separate whisper program.
+Windows loads `ggml-small.bin` in-process. Set `JOT_SPEECH_MODEL=base` or `JOT_SPEECH_MODEL=tiny` to use a smaller model. Building that shell compiles whisper.cpp, so CMake and a C++ compiler have to be on PATH. The first launch downloads the selected model over HTTPS into `%LOCALAPPDATA%\jot\models\` and keeps the file only when its SHA-256 matches.
+
+- `ggml-small.bin`: `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b`
+- `ggml-base.bin`: `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`
+- `ggml-tiny.bin`: `be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21`
+
+A mismatch deletes the file and the hotkey does not start a take. Later launches do not use the network for speech. The shell does not run a separate whisper program.
+
+## Cleanup
+
+Cleanup is the second step. With no choice saved, the terminal prints the raw transcript and no text is sent anywhere. A choice is `%LOCALAPPDATA%\jot\cleanup.json`, or the variables `JOT_CLEANUP_MODE`, `JOT_CLEANUP_URL`, `JOT_CLEANUP_MODEL`, `JOT_CLEANUP_PRESET`, and `JOT_CLEANUP_KEY`.
+
+`byok`, `cloud`, and `self-hosted` call an OpenAI-compatible chat endpoint with the transcript only. Cleanup may add punctuation. It is instructed not to change words or invent a list. The call waits up to 30 seconds. If it does not answer, the raw transcript is inserted and the terminal says `cleanup skipped`. Cloud presets are `openai`, `groq`, and `openrouter`. The key is stored in Windows Credential Manager under `jot/cleanup`. `local` and `enterprise` are saved as choices and the take says `cleanup skipped` until those models are wired. Audio is still discarded.
 
 ## macOS and iOS
 

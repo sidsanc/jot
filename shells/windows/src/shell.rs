@@ -1,20 +1,28 @@
 // Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
 
-use jot_engine::{Delivery, Session, SessionError, Speech};
+use jot_engine::{Delivery, PassthroughRewrite, Rewrite, Session, SessionError, Speech};
 
 use crate::field::{Field, FieldState};
 use crate::pill::Surface;
 
-pub struct WindowsShell<S: Speech> {
-    session: Session<S>,
+pub struct WindowsShell<S: Speech, R: Rewrite = PassthroughRewrite> {
+    session: Session<S, R>,
     surface: Surface,
+    cleanup_skipped: bool,
 }
 
-impl<S: Speech> WindowsShell<S> {
+impl<S: Speech> WindowsShell<S, PassthroughRewrite> {
     pub fn new(speech: S) -> Self {
+        Self::with_cleanup(speech, PassthroughRewrite::new())
+    }
+}
+
+impl<S: Speech, R: Rewrite> WindowsShell<S, R> {
+    pub fn with_cleanup(speech: S, rewrite: R) -> Self {
         Self {
-            session: Session::new(speech),
+            session: Session::with_rewrite(speech, rewrite),
             surface: Surface::Idle,
+            cleanup_skipped: false,
         }
     }
 
@@ -22,7 +30,11 @@ impl<S: Speech> WindowsShell<S> {
         &self.surface
     }
 
-    pub fn session(&self) -> &Session<S> {
+    pub fn cleanup_skipped(&self) -> bool {
+        self.cleanup_skipped
+    }
+
+    pub fn session(&self) -> &Session<S, R> {
         &self.session
     }
 
@@ -50,8 +62,8 @@ impl<S: Speech> WindowsShell<S> {
     }
 
     /// Hotkey up. Inserts when the field can be verified. Otherwise the text
-    /// stays on the pill until `copy`.
-    pub fn hotkey_up<F: Field>(&mut self, field: &mut F) -> Result<(), SessionError> {
+    /// stays on the pill until `copy`. Returns the transcript either way.
+    pub fn hotkey_up<F: Field>(&mut self, field: &mut F) -> Result<String, SessionError> {
         let outcome = match self.session.stop() {
             Ok(outcome) => outcome,
             Err(SessionError::EmptyTranscript) => {
@@ -60,7 +72,11 @@ impl<S: Speech> WindowsShell<S> {
             }
             Err(err) => return Err(err),
         };
-        match field.insert(&outcome.text) {
+        let text = outcome.text.clone();
+        self.cleanup_skipped = outcome.rewrite_skipped
+            && self.session.rewrite_enabled()
+            && !outcome.used_snippet;
+        match field.insert(&text) {
             FieldState::Ready => {
                 self.session
                     .acknowledge(outcome.take_id, Delivery::Inserted)?;
@@ -69,11 +85,11 @@ impl<S: Speech> WindowsShell<S> {
             FieldState::Unverified => {
                 self.surface = Surface::Holding {
                     take_id: outcome.take_id,
-                    text: outcome.text,
+                    text: text.clone(),
                 };
             }
         }
-        Ok(())
+        Ok(text)
     }
 
     /// Copy from the pill. This is an explicit delivery, so history records it.

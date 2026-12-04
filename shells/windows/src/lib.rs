@@ -3,6 +3,7 @@
 //! Windows shell. It starts a take when the hotkey goes down, and inserts
 //! the result when the hotkey comes up.
 
+mod cleanup;
 mod field;
 mod mic;
 mod pill;
@@ -10,6 +11,7 @@ mod shell;
 #[cfg(windows)]
 mod speech;
 
+pub use cleanup::ConfiguredCleanup;
 pub use field::{Field, FieldState, FixtureField};
 pub use jot_engine::{Delivery, Phase, SessionError};
 #[cfg(windows)]

@@ -18,6 +18,6 @@ pub use capture::{Capture, MemoryCapture};
 pub use library::{HistoryEntry, HistoryHow, Library, Meeting};
 pub use model::{digest_matches, file_sha256};
 pub use resolver::{resolve, Resolved};
-pub use rewrite::{PassthroughRewrite, Rewrite};
+pub use rewrite::{PassthroughRewrite, Rewrite, RewriteError};
 pub use session::{Delivery, Outcome, Phase, Session, SessionError};
 pub use speech::{FixedSpeech, ModelSpeech, Speech};

@@ -3,8 +3,11 @@
 //! Hold F8, release, and the dictated text is pasted into the focused field.
 //! The microphone is captured while F8 is held and discarded on release.
 
-use jot_engine::Speech;
-use jot_windows::{ensure_model, peak, Field, FieldState, Microphone, Surface, WhisperSpeech, WindowsShell};
+use jot_engine::{Rewrite, Speech};
+use jot_windows::{
+    ensure_model, peak, ConfiguredCleanup, Field, FieldState, Microphone, Surface, WhisperSpeech,
+    WindowsShell,
+};
 
 const HOTKEY: u16 = 0x77; // VK_F8
 
@@ -30,7 +33,7 @@ fn main() {
         }
     };
     println!("Ready.");
-    let shell = WindowsShell::new(speech);
+    let shell = WindowsShell::with_cleanup(speech, ConfiguredCleanup::load());
     if let Err(err) = run(shell) {
         eprintln!("J.O.T stopped: {err}");
         std::process::exit(1);
@@ -51,7 +54,7 @@ impl Field for FocusedField {
     }
 }
 
-fn run<S: Speech>(mut shell: WindowsShell<S>) -> Result<(), String> {
+fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), String> {
     let (tx, rx) = std::sync::mpsc::channel();
     let mut slot = TX.lock().map_err(|_| "hotkey channel locked")?;
     *slot = Some(tx);
@@ -110,13 +113,18 @@ fn run<S: Speech>(mut shell: WindowsShell<S>) -> Result<(), String> {
                     }
                     if matches!(shell.surface(), Surface::Listening { .. }) {
                         match shell.hotkey_up(&mut field) {
-                            Ok(()) => match shell.surface() {
-                                Surface::Idle => println!("inserted"),
-                                Surface::Holding { text, .. } => {
-                                    println!("held for copy: {text}");
+                            Ok(text) => {
+                                if shell.cleanup_skipped() {
+                                    eprintln!("cleanup skipped");
                                 }
-                                other => println!("{other:?}"),
-                            },
+                                match shell.surface() {
+                                    Surface::Idle => println!("transcript: {text}"),
+                                    Surface::Holding { .. } => {
+                                        println!("held for copy: {text}");
+                                    }
+                                    other => println!("{other:?} transcript: {text}"),
+                                }
+                            }
                             Err(err) => eprintln!("take ended: {err:?}"),
                         }
                         if captured > 0 {
