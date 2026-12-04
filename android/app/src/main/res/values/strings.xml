@@ -2,4 +2,12 @@
 <resources>
     <string name="app_name">J.O.T</string>
     <string name="service_description">J.O.T types dictated text into the field you are using. It does not read what is already on screen.</string>
+    <string name="dictate_action">J.O.T dictation, hold to talk</string>
+    <string name="state_listening">Listening</string>
+    <string name="state_inserted">Inserted</string>
+    <string name="state_held">Couldn\'t type here. Text is ready to copy</string>
+    <string name="state_nothing">Heard nothing</string>
+    <string name="stamp_inserted">INSERTED</string>
+    <string name="stamp_held">HELD</string>
+    <string name="copy">Copy</string>
 </resources>
