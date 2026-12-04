@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Test the engine and the Android shell
-        run: cargo test -p jot-engine -p jot-android --lib
+        run: cargo test -p jot-engine -p jot-android -p jot-macos --lib
 
   windows:
     name: Windows shell

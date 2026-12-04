@@ -1,0 +1,11 @@
+[package]
+name = "jot-macos"
+version = "0.1.0"
+edition = "2021"
+description = "macOS hotkey shell for J.O.T"
+authors = ["Siddhant Sancheti"]
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+jot-engine = { path = "../../engine" }
