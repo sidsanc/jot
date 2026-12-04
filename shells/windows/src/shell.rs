@@ -26,6 +26,12 @@ impl<S: Speech> WindowsShell<S> {
         &self.session
     }
 
+    /// Drop the open take and any samples it was holding.
+    pub fn cancel(&mut self) {
+        self.session.cancel();
+        self.surface = Surface::Idle;
+    }
+
     /// Hotkey down. The listening surface is set before any audio arrives.
     pub fn hotkey_down(&mut self) -> Result<(), SessionError> {
         self.session.start_in_app(None)?;
@@ -144,6 +150,20 @@ mod tests {
         let err = shell.hotkey_up(&mut field).unwrap_err();
         assert_eq!(err, SessionError::EmptyTranscript);
         assert_eq!(shell.surface(), &Surface::HeardNothing);
+        assert!(field.inserted.is_empty());
+        assert!(shell.session().library().history().is_empty());
+    }
+
+    #[test]
+    fn cancel_drops_the_open_take() {
+        let mut shell = shell("gone");
+        let mut field = FixtureField::ready();
+        shell.hotkey_down().unwrap();
+        shell.push_audio(&[1, 2, 3]).unwrap();
+        shell.cancel();
+        assert_eq!(shell.surface(), &Surface::Idle);
+        let err = shell.hotkey_up(&mut field).unwrap_err();
+        assert_eq!(err, SessionError::NotListening);
         assert!(field.inserted.is_empty());
         assert!(shell.session().library().history().is_empty());
     }

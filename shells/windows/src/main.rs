@@ -1,10 +1,11 @@
 // Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Hold F8, release, and the dictated text is pasted into the focused field.
+//! The microphone is captured while F8 is held and discarded on release.
 //! Speech is a stand-in sentence until an on-device model is connected.
 
 use jot_engine::FixedSpeech;
-use jot_windows::{Field, FieldState, Surface, WindowsShell};
+use jot_windows::{peak, Field, FieldState, Microphone, Surface, WindowsShell};
 
 const HOTKEY: u16 = 0x77; // VK_F8
 const STAND_IN: &str = "Hello from J.O.T.";
@@ -13,6 +14,7 @@ fn main() {
     println!("J.O.T  —  hold F8, speak, release.");
     println!("The focused field receives the text. Ctrl+C quits.");
     println!("Speech model is not connected yet. This build pastes a stand-in sentence.");
+    println!("Microphone audio is kept only while F8 is held, then discarded.");
     let shell = WindowsShell::new(FixedSpeech::new(STAND_IN));
     if let Err(err) = run(shell) {
         eprintln!("J.O.T stopped: {err}");
@@ -50,27 +52,84 @@ fn run(mut shell: WindowsShell<FixedSpeech>) -> Result<(), String> {
         .map_err(|err| format!("keyboard hook failed: {err}"))?;
 
         let mut field = FocusedField;
+        let mut mic: Option<Microphone> = None;
+        let mut captured: usize = 0;
+        let mut loudest: i16 = 0;
         loop {
             pump_messages();
             match rx.try_recv() {
-                Ok(HotkeyEvent::Down) => match shell.hotkey_down() {
-                    Ok(()) => println!("listening"),
-                    Err(err) => eprintln!("could not start: {err:?}"),
-                },
-                Ok(HotkeyEvent::Up) => {
-                    let _ = shell.push_audio(&[1]);
-                    match shell.hotkey_up(&mut field) {
-                        Ok(()) => match shell.surface() {
-                            Surface::Idle => println!("inserted"),
-                            Surface::Holding { text, .. } => {
-                                println!("held for copy: {text}");
+                Ok(HotkeyEvent::Down) => {
+                    mic = None;
+                    match Microphone::open() {
+                        Ok(device) => match shell.hotkey_down() {
+                            Ok(()) => {
+                                mic = Some(device);
+                                captured = 0;
+                                loudest = 0;
+                                println!("listening");
                             }
-                            other => println!("{other:?}"),
+                            Err(err) => eprintln!("could not start: {err:?}"),
                         },
-                        Err(err) => eprintln!("take ended: {err:?}"),
+                        Err(err) => eprintln!("microphone: {err}"),
+                    }
+                }
+                Ok(HotkeyEvent::Up) => {
+                    let tail = if let Some(device) = mic.as_ref() {
+                        match device.stop_and_drain() {
+                            Ok(frames) => frames,
+                            Err(err) => {
+                                eprintln!("microphone: {err}");
+                                Vec::new()
+                            }
+                        }
+                    } else {
+                        Vec::new()
+                    };
+                    mic = None;
+                    if !tail.is_empty() {
+                        note(&mut captured, &mut loudest, &tail);
+                        if let Err(err) = shell.push_audio(&tail) {
+                            eprintln!("could not keep samples: {err:?}");
+                            shell.cancel();
+                        }
+                    }
+                    if matches!(shell.surface(), Surface::Listening { .. }) {
+                        match shell.hotkey_up(&mut field) {
+                            Ok(()) => match shell.surface() {
+                                Surface::Idle => println!("inserted"),
+                                Surface::Holding { text, .. } => {
+                                    println!("held for copy: {text}");
+                                }
+                                other => println!("{other:?}"),
+                            },
+                            Err(err) => eprintln!("take ended: {err:?}"),
+                        }
+                        if captured > 0 {
+                            println!(
+                                "captured {captured} samples, peak {loudest}, audio discarded"
+                            );
+                        }
                     }
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    if let Some(device) = mic.as_ref() {
+                        match device.drain() {
+                            Ok(frames) if !frames.is_empty() => {
+                                note(&mut captured, &mut loudest, &frames);
+                                if let Err(err) = shell.push_audio(&frames) {
+                                    eprintln!("could not keep samples: {err:?}");
+                                    mic = None;
+                                    shell.cancel();
+                                }
+                            }
+                            Ok(_) => {}
+                            Err(err) => {
+                                eprintln!("microphone: {err}");
+                                mic = None;
+                                shell.cancel();
+                            }
+                        }
+                    }
                     std::thread::sleep(std::time::Duration::from_millis(10));
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
@@ -117,6 +176,11 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: windows::Win32::Foundatio
         }
     }
     CallNextHookEx(None, code, wparam, lparam)
+}
+
+fn note(captured: &mut usize, loudest: &mut i16, frames: &[i16]) {
+    *captured += frames.len();
+    *loudest = (*loudest).max(peak(frames));
 }
 
 fn pump_messages() {
