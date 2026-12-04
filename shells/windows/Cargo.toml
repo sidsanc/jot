@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 jot-engine = { path = "../../engine" }
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 
 [target.'cfg(windows)'.dependencies]
 arboard = "3"
@@ -25,3 +26,6 @@ windows = { version = "0.58", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+tiny-skia = { version = "0.11", features = ["png-format"] }
