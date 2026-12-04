@@ -57,8 +57,8 @@ def files():
         "jot-mark-light.svg": svg(32, 32, parts(MARK, light), "J.O.T"),
         "jot-mark-live.svg": svg(32, 32, grad("n") + parts(MARK, "url(#n)"), "J.O.T, listening"),
         "jot-wordmark.svg": svg(74, 32, parts(WORD, ink), "J.O.T"),
-        "jot-lockup.svg": svg(126, 32, parts(MARK, ink) + f'<g transform="translate(46 0)">{parts(WORD, ink)}</g>', "J.O.T"),
-        "jot-lockup-light.svg": svg(126, 32, parts(MARK, light) + f'<g transform="translate(46 0)">{parts(WORD, light)}</g>', "J.O.T"),
+        "jot-lockup.svg": svg(118, 32, parts(MARK, ink) + f'<g transform="translate(40 0)">{parts(WORD, ink)}</g>', "J.O.T"),
+        "jot-lockup-light.svg": svg(118, 32, parts(MARK, light) + f'<g transform="translate(40 0)">{parts(WORD, light)}</g>', "J.O.T"),
         # app icon: basalt tile, live mark; 32 grid with the mark at 70%
         "jot-app-icon.svg": svg(32, 32, grad("n") + f'<rect width="32" height="32" rx="7.2" fill="{basalt}"/>'
                                  f'<g transform="translate(4.8 4.8) scale(0.7)">{parts(MARK, "url(#n)")}</g>', "J.O.T"),
