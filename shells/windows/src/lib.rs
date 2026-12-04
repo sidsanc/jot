@@ -21,7 +21,7 @@ pub use mic::Microphone;
 pub use mic::peak;
 pub use pill::Surface;
 #[cfg(windows)]
-pub use pill_window::PillWindow;
+pub use pill_window::{holding_for_copy, PillWindow};
 pub use shell::WindowsShell;
 #[cfg(windows)]
 pub use speech::{ensure_model, WhisperSpeech};
