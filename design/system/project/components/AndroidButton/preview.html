@@ -1,0 +1,165 @@
+<!-- @dsCard group="Dictation" height=580 subtitle="Android floating button: a glass disc with the mark. Rest, idle, live, and the pill growing out of it. Press and hold the live phone." -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --e-out: cubic-bezier(0.23, 1, 0.32, 1); --e-exit: cubic-bezier(0.4, 0, 1, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bed); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { padding: 24px; display: grid; grid-template-columns: 300px 1fr; gap: 32px; align-items: start; }
+
+  .phone { position: relative; width: 300px; height: 520px; border-radius: 28px; background: var(--surface); border: 1px solid var(--rule); overflow: hidden; }
+  .bar { height: 56px; display: flex; align-items: center; padding: 0 16px; font-size: 16px; line-height: 24px; font-weight: 600; border-bottom: 1px solid var(--rule); }
+  .msgs { padding: 16px; display: grid; gap: 8px; }
+  .bub { max-width: 80%; padding: 8px 12px; border-radius: 16px; font-size: 14px; line-height: 20px; background: var(--surface-sunk); }
+  .bub.me { justify-self: end; background: var(--accent); color: var(--on-accent); }
+  .pic { margin: 0 16px; height: 72px; border-radius: 16px; background: var(--neon-4); opacity: .7; }
+  .input { position: absolute; left: 12px; right: 12px; bottom: 196px; height: 48px; border-radius: 24px; border: 2px solid var(--accent); padding: 0 16px; display: flex; align-items: center; font-size: 16px; color: var(--ink-muted); background: var(--surface); }
+  .input b { font-weight: 400; color: var(--ink); }
+  .input i { width: 2px; height: 20px; background: var(--accent); margin-left: 1px; }
+  .kbd { position: absolute; left: 0; right: 0; bottom: 0; height: 180px; background: var(--surface-sunk); border-top: 1px solid var(--rule); display: grid; grid-template-rows: repeat(4, 1fr); gap: 6px; padding: 10px 6px; }
+  .kbd div { display: flex; gap: 4px; justify-content: center; }
+  .kbd span { flex: 0 0 24px; border-radius: 6px; background: var(--surface); }
+  .kbd .wide { flex: 0 0 140px; }
+
+  /* the button: smoked glass, the mark */
+  .fab {
+    position: absolute; right: 8px; top: 200px; width: 56px; height: 56px; border-radius: 50%;
+    display: grid; place-items: center; border: 0; padding: 0; cursor: pointer; touch-action: none; user-select: none;
+    background: var(--glass); color: var(--on-glass);
+    -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8);
+    box-shadow: var(--shadow-glass);
+    transition: transform 140ms var(--e-out), opacity 200ms var(--e-out), box-shadow 140ms var(--e-out);
+  }
+  .fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .fab.idle { opacity: .72; }
+  .fab.pressed { transform: scale(.97); }
+  .fab.live { box-shadow: var(--shadow-live), var(--shadow-glass); opacity: 1; }
+  .mk { width: 26px; height: 26px; }
+  .mk * { fill: none; stroke: currentColor; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+  .fab.live .mk * { stroke: url(#neon); }
+
+  /* the touch pill grows out of the button: origin at its right edge, never from scale 0 */
+  .tp {
+    position: absolute; right: 72px; top: 202px; height: 52px; width: 200px; border-radius: 26px;
+    display: flex; align-items: center; gap: 10px; padding: 0 16px; color: var(--on-glass);
+    background: var(--glass); -webkit-backdrop-filter: blur(28px) saturate(1.8); backdrop-filter: blur(28px) saturate(1.8);
+    box-shadow: var(--shadow-glass);
+    transform-origin: right center; transform: scale(.9); opacity: 0; pointer-events: none;
+    transition: transform 150ms var(--e-exit), opacity 150ms var(--e-exit), width 200ms var(--e-out);
+    font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden;
+  }
+  .tp.on { transform: scale(1); opacity: 1; transition: transform 220ms var(--e-out), opacity 220ms var(--e-out), width 200ms var(--e-out); }
+  .tp canvas { height: 32px; flex: 1; min-width: 0; }
+  .tp.words canvas { flex: 0 0 64px; }
+  .tp .words { flex: 1; overflow: hidden; display: flex; justify-content: flex-end; -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px); mask-image: linear-gradient(90deg, transparent, #000 28px); }
+  .tp .st { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--ok-glass); }
+  .tp .settled { overflow: hidden; text-overflow: ellipsis; }
+  .tp .muted { color: var(--on-glass-muted); }
+  @media (prefers-reduced-motion: reduce) { .tp, .tp.on { transform: none; transition: opacity 150ms linear; } }
+  @media (prefers-reduced-transparency: reduce) { .fab, .tp { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+  .specs { display: grid; gap: 18px; }
+  .row { display: grid; grid-template-columns: 80px 1fr; gap: 16px; align-items: center; }
+  .row .fab { position: relative; right: auto; top: auto; cursor: default; }
+  .well { width: 80px; height: 80px; border-radius: 16px; display: grid; place-items: center; background: linear-gradient(135deg, var(--surface) 50%, var(--accent-wash) 50%); }
+  h3 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
+  p { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); max-width: 48ch; }
+  .rule { height: 1px; background: var(--rule); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="neon" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FF4F1F"/><stop offset=".333" stop-color="#FFB21E"/><stop offset=".667" stop-color="#FF2D7A"/><stop offset="1" stop-color="#A66BFF"/></linearGradient>
+  <symbol id="mark" viewBox="0 0 32 32"><circle cx="15.4" cy="11" r="5.6"/><path d="M26 3.6V13a9.4 9.4 0 0 1-18.23 3.21"/><path d="M16.6 22.4V28.4M11 28.4h11.2"/></symbol>
+</defs></svg>
+<div class="wrap">
+  <div class="phone" aria-label="Phone mock with a focused text field">
+    <div class="bar">Priya</div>
+    <div class="msgs"><div class="bub">Can you send the deck tonight?</div><div class="bub me">On it</div></div>
+    <div class="pic" aria-hidden="true"></div>
+    <div class="input"><b id="typed"></b><i></i></div>
+    <div class="tp" id="tp" aria-hidden="true"></div>
+    <button class="fab" id="fab" aria-label="J.O.T dictation, hold to talk"><svg class="mk" viewBox="0 0 32 32" aria-hidden="true"><use href="#mark"/></svg></button>
+    <div class="kbd" aria-hidden="true">
+      <div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div><span></span><span class="wide"></span><span></span></div>
+    </div>
+    <div aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden" id="say"></div>
+  </div>
+
+  <div class="specs">
+    <div class="row"><div class="well"><div class="fab"><svg class="mk" viewBox="0 0 32 32"><use href="#mark"/></svg></div></div>
+      <div><h3>Rest</h3><p>56 dp smoked-glass disc with the mark, on the screen edge, only while an editable field has focus. Drag to move; it snaps to the nearest edge on a spring and remembers.</p></div></div>
+    <div class="rule"></div>
+    <div class="row"><div class="well"><div class="fab idle"><svg class="mk" viewBox="0 0 32 32"><use href="#mark"/></svg></div></div>
+      <div><h3>Idle</h3><p>After 3 s untouched it drops to 72% opacity. Any touch brings it back at once.</p></div></div>
+    <div class="rule"></div>
+    <div class="row"><div class="well"><div class="fab live"><svg class="mk" viewBox="0 0 32 32"><use href="#mark"/></svg></div></div>
+      <div><h3>Live</h3><p>Held: the mark fills with the neon, an ember ring and a rose glow mark the mic as live, and the 52 dp pill grows out to the left in 220 ms. The keyboard stays up; the button never takes focus.</p></div></div>
+    <div class="rule"></div>
+    <div class="row"><div class="well"><div style="width:56px;height:56px;border-radius:50%;border:1px dashed var(--fold)"></div></div>
+      <div><h3>Service off</h3><p>No button at all. J.O.T's home screen says "Typing is off" and reopens the disclosure.</p></div></div>
+  </div>
+</div>
+<script>
+(function () {
+  const fab = document.getElementById("fab"), tp = document.getElementById("tp"), typed = document.getElementById("typed"), say = document.getElementById("say");
+  const css = getComputedStyle(document.documentElement);
+  const NEON = [1, 2, 3, 4].map(i => css.getPropertyValue("--neon-" + i).trim() || ["#FF4F1F", "#FFB21E", "#FF2D7A", "#A66BFF"][i - 1]);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const words = "sending it now, give me ten minutes".split(" ");
+  let timers = [], idleT, said = [], live = false, lvl = .5, target = .6, next = 0;
+  const later = (ms, f) => timers.push(setTimeout(f, ms));
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+  function ribbon(cv, t, level) {
+    const d = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+    if (cv.width !== Math.round(W * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+    const x = cv.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, W, H); x.globalCompositeOperation = "lighter";
+    NEON.forEach((c, i) => {
+      const amp = H * .48 * (.18 + level * .82) * (.6 + .4 * Math.sin(t * .0011 * (i + 1) + i * 2));
+      const fq = (W < 120 ? .9 : 1.3) + i * .4, sp = (2 * Math.PI / 2600) * [1, 1.35, 1.7, 2][i], ph = i * 1.9;
+      const y = u => H / 2 + amp * Math.pow(Math.sin(Math.PI * u), 2.4) * Math.sin(u * fq * Math.PI * 2 + t * sp + ph);
+      x.beginPath(); for (let p = 0; p <= W; p += 2) { const v = y(p / W); p ? x.lineTo(p, v) : x.moveTo(p, v); }
+      for (let p = W; p >= 0; p -= 2) x.lineTo(p, H - y(p / W)); x.closePath(); x.fillStyle = c + "33"; x.fill();
+      x.beginPath(); for (let p = 0; p <= W; p += 2) { const v = y(p / W); p ? x.lineTo(p, v) : x.moveTo(p, v); }
+      x.strokeStyle = c; x.lineWidth = 1.8; x.shadowColor = c; x.shadowBlur = 10; x.stroke(); x.shadowBlur = 0;
+    });
+    x.globalCompositeOperation = "source-over";
+  }
+  function loop(t) {
+    if (t > next) { target = Math.random() < .18 ? .05 : .3 + Math.random() * .7; next = t + 120 + Math.random() * 260; }
+    lvl += (target - lvl) * .18;
+    const cv = tp.querySelector("canvas"); if (cv) ribbon(cv, reduced ? 1200 : t, reduced ? .7 : lvl);
+    requestAnimationFrame(loop);
+  }
+  function idleSoon() { clearTimeout(idleT); fab.classList.remove("idle"); idleT = setTimeout(() => fab.classList.add("idle"), 3000); }
+  function down() {
+    if (live) return; live = true; clear(); said = [];
+    fab.classList.add("pressed", "live"); fab.classList.remove("idle");
+    tp.className = "tp on"; tp.style.width = "150px"; tp.innerHTML = "<canvas></canvas>"; say.textContent = "Listening";
+    words.forEach((w, i) => later(450 + i * 260, () => {
+      said.push(w); tp.className = "tp on words"; tp.style.width = Math.min(220, 170 + said.length * 8) + "px";
+      tp.innerHTML = '<canvas></canvas><span class="words"><span>' + said.join(" ") + "</span></span>";
+    }));
+  }
+  function up() {
+    if (!live) return; live = false; clear(); fab.classList.remove("pressed", "live");
+    if (!said.length) { tp.className = "tp on"; tp.innerHTML = '<span class="settled muted">Heard nothing</span>'; say.textContent = "Heard nothing"; later(2400, () => tp.classList.remove("on")); idleSoon(); return; }
+    const text = said.join(" ").replace(/^./, c => c.toUpperCase()) + ".";
+    tp.className = "tp on"; tp.innerHTML = '<span class="settled muted">Transcribing</span>'; say.textContent = "Transcribing";
+    later(500, () => { typed.textContent = text; tp.innerHTML = '<span class="st">INSERTED</span><span class="settled">' + said.slice(-3).join(" ") + ".</span>"; say.textContent = "Inserted"; later(1400, () => tp.classList.remove("on")); });
+    idleSoon();
+  }
+  fab.addEventListener("pointerdown", e => { fab.setPointerCapture(e.pointerId); down(); });
+  fab.addEventListener("pointerup", up); fab.addEventListener("pointercancel", up);
+  fab.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); down(); } });
+  fab.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); up(); } });
+  idleSoon(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

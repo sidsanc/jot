@@ -1,0 +1,105 @@
+<!-- @dsCard group="Library" height=560 subtitle="History: one strip per take, a fold between days. Select a strip to expand it." -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --e-out: cubic-bezier(0.23, 1, 0.32, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bed); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { padding: 24px; max-width: 760px; }
+  .head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
+  .ro { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .ro small { font-family: var(--font-sans); font-size: 15px; line-height: 22px; font-weight: 400; letter-spacing: 0; color: var(--ink-muted); margin-left: 6px; }
+  .day { display: flex; align-items: center; gap: 12px; margin: 20px 0 8px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-muted); }
+  .day::after { content: ""; flex: 1; height: 1px; background: var(--fold); }
+  .day:first-of-type { margin-top: 0; }
+  .list { background: var(--surface); border-radius: 12px; border: 1px solid var(--rule); overflow: hidden; }
+  .strip { border-top: 1px solid var(--rule); }
+  .strip:first-child { border-top: 0; }
+  .strip > button {
+    width: 100%; display: grid; grid-template-columns: 52px 96px 1fr 72px 76px; gap: 12px; align-items: center;
+    padding: 12px 16px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit;
+    transition: background-color 140ms;
+  }
+  .strip > button:hover { background: var(--surface-sunk); }
+  .strip > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .strip.sel { background: var(--accent-wash); }
+  .strip.sel > button:hover { background: transparent; }
+  .time { font-family: var(--font-mono); font-size: 13px; line-height: 18px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+  .app { font-size: 13px; line-height: 18px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .txt { font-size: 15px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dur { position: relative; height: 4px; border-radius: 2px; background: var(--rule); }
+  .dur i { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--ink-faint); }
+  .stamp { justify-self: end; font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .stamp.ok { color: var(--ok); }
+  .more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 240ms var(--e-out); }
+  .strip.sel .more { grid-template-rows: 1fr; }
+  .more > div { overflow: hidden; }
+  .inner { padding: 0 16px 16px 188px; display: grid; gap: 12px; }
+  .full { font-size: 15px; line-height: 22px; max-width: 60ch; }
+  .meta { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  .meta span { font-family: var(--font-mono); }
+  .acts { display: flex; gap: 8px; }
+  .b { height: 32px; padding: 0 12px; border-radius: 4px; font: 600 13px/18px var(--font-sans); cursor: pointer; border: 0; transition: transform 140ms var(--e-out); }
+  .b:active { transform: scale(.97); }
+  .b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .b.pri { background: var(--accent); color: var(--on-accent); }
+  .b.sub { background: transparent; color: var(--danger); }
+  .b.sub:hover { background: var(--danger-wash); }
+  .empty { margin-top: 24px; padding: 32px; border-radius: 12px; border: 1px dashed var(--fold); text-align: left; }
+  .empty h3 { margin: 0 0 4px; font-size: 18px; line-height: 24px; font-weight: 600; }
+  .empty p { margin: 0; font-size: 15px; line-height: 22px; color: var(--ink-muted); max-width: 52ch; }
+  @media (prefers-reduced-motion: reduce) { .more { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head"><div class="ro">1,284<small>words today</small></div></div>
+  <div id="days"></div>
+  <div class="empty">
+    <h3>Nothing yet</h3>
+    <p>Takes appear here after they are typed or copied. A cancelled or empty take leaves nothing behind.</p>
+  </div>
+</div>
+<script>
+(function () {
+  const DAYS = [
+    ["Today", [
+      ["14:52", "Outlook", "Sounds good, I will send the deck by Friday with the appendix.", 6.1, "Inserted"],
+      ["14:31", "Slack", "Can we move standup to 10 tomorrow? The build is still running.", 4.2, "Inserted"],
+      ["11:08", "Notepad", "Groceries: oat milk, lemons, the good bread, coffee filters.", 3.4, "Copied"]
+    ]],
+    ["Yesterday", [
+      ["18:20", "Word", "The second section needs a clearer opening. Lead with the result, then the method.", 9.8, "Inserted"],
+      ["09:47", "Chrome", "best ramen near capitol hill open late", 2.1, "Inserted"]
+    ]]
+  ];
+  const days = document.getElementById("days");
+  DAYS.forEach(([name, rows]) => {
+    const d = document.createElement("div"); d.className = "day"; d.textContent = name; days.appendChild(d);
+    const list = document.createElement("div"); list.className = "list"; list.setAttribute("role", "list");
+    rows.forEach(([t, app, txt, secs, stamp]) => {
+      const s = document.createElement("div"); s.className = "strip"; s.setAttribute("role", "listitem");
+      const pct = Math.min(100, secs / 10 * 100);
+      s.innerHTML =
+        '<button aria-expanded="false"><span class="time">' + t + '</span><span class="app">' + app + '</span><span class="txt">' + txt + '</span>' +
+        '<span class="dur" title="' + secs + ' s"><i style="width:' + pct + '%"></i></span><span class="stamp ok">' + stamp + '</span></button>' +
+        '<div class="more"><div><div class="inner"><div class="full">' + txt + '</div>' +
+        '<div class="meta">' + app + ' · <span>' + secs.toFixed(1) + ' s</span> spoken · speech on this PC</div>' +
+        '<div class="acts"><button class="b pri" tabindex="-1">Copy</button><button class="b sub" tabindex="-1">Delete</button></div></div></div></div>';
+      const btn = s.querySelector("button");
+      btn.onclick = () => {
+        const on = !s.classList.contains("sel");
+        document.querySelectorAll(".strip.sel").forEach(o => { o.classList.remove("sel"); o.querySelector("button").setAttribute("aria-expanded", "false"); o.querySelectorAll(".b").forEach(b => b.tabIndex = -1); });
+        if (on) { s.classList.add("sel"); btn.setAttribute("aria-expanded", "true"); s.querySelectorAll(".b").forEach(b => b.tabIndex = 0); }
+      };
+      list.appendChild(s);
+    });
+    days.appendChild(list);
+  });
+  document.querySelector(".strip button").click();
+})();
+</script>
+</body>
+</html>

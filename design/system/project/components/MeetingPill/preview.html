@@ -1,0 +1,100 @@
+<!-- @dsCard group="Dictation" height=400 subtitle="Glass, shown for the whole of a meeting you started. Recording, paused, writing notes, and notes failed." -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --e-out: cubic-bezier(0.23, 1, 0.32, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bed); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { padding: 24px; display: grid; gap: 18px; }
+  .back { border-radius: 12px; padding: 16px; display: grid; gap: 14px; border: 1px solid var(--rule); background: linear-gradient(90deg, var(--surface) 0 55%, var(--accent-wash) 55%); }
+  .mp {
+    height: 44px; display: inline-flex; align-items: center; gap: 10px; padding: 0 6px 0 12px; border-radius: 22px;
+    background: var(--glass); color: var(--on-glass); -webkit-backdrop-filter: blur(28px) saturate(1.8); backdrop-filter: blur(28px) saturate(1.8);
+    box-shadow: var(--shadow-glass); transition: width 200ms var(--e-out);
+  }
+  .mk { width: 22px; height: 22px; flex: none; color: var(--on-glass); }
+  .mk * { fill: none; stroke: currentColor; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+  .mp.live .mk * { stroke: url(#neon); }
+  .mp.paused .mk { color: var(--on-glass-muted); }
+  canvas { width: 56px; height: 28px; flex: none; }
+  .lab { font-size: 14px; line-height: 20px; }
+  .clock { font-family: var(--font-mono); font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; min-width: 5ch; }
+  .mp.paused .clock, .muted { color: var(--on-glass-muted); }
+  .btn { height: 32px; padding: 0 14px; border-radius: 16px; border: 0; cursor: pointer; font: 600 13px/18px var(--font-sans); background: transparent; color: var(--on-glass); box-shadow: inset 0 0 0 1px var(--glass-edge); transition: transform 140ms var(--e-out); }
+  .btn.stop { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+  .btn:active { transform: scale(.97); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .base { width: 96px; height: 2px; background: rgba(255, 255, 255, .14); border-radius: 1px; position: relative; overflow: hidden; margin-right: 10px; }
+  .base i { position: absolute; inset: 0 auto 0 0; width: 62%; background: var(--accent); }
+  .row { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; }
+  .row h3 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
+  .row p { margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  .banner { display: flex; gap: 12px; align-items: center; padding: 12px 12px 12px 16px; border-radius: 12px; background: var(--danger-wash); color: var(--ink); max-width: 560px; }
+  .banner .t { flex: 1; font-size: 14px; line-height: 20px; }
+  .banner .t b { display: block; font-weight: 600; color: var(--danger); }
+  .banner .retry { height: 32px; padding: 0 12px; border-radius: 4px; border: 0; font: 600 13px/18px var(--font-sans); background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); cursor: pointer; }
+  @media (prefers-reduced-transparency: reduce) { .mp { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="neon" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FF4F1F"/><stop offset=".333" stop-color="#FFB21E"/><stop offset=".667" stop-color="#FF2D7A"/><stop offset="1" stop-color="#A66BFF"/></linearGradient>
+  <symbol id="mark" viewBox="0 0 32 32"><circle cx="15.4" cy="11" r="5.6"/><path d="M26 3.6V13a9.4 9.4 0 0 1-18.23 3.21"/><path d="M16.6 22.4V28.4M11 28.4h11.2"/></symbol>
+</defs></svg>
+<div class="wrap">
+  <div class="back">
+    <div class="row"><div><h3>Recording</h3><p>Live. Pause and Stop work.</p></div>
+      <div><div class="mp live" id="mp" role="group" aria-label="Meeting recording">
+        <svg class="mk" viewBox="0 0 32 32" aria-hidden="true"><use href="#mark"/></svg><canvas id="cv"></canvas><span class="lab" id="lab">Meeting</span><span class="clock" id="clock">0:00</span>
+        <button class="btn" id="pause">Pause</button><button class="btn stop" id="stop">Stop</button></div></div></div>
+    <div class="row"><div><h3>Paused</h3><p>Resting mark, no ribbon. The mic is closed.</p></div>
+      <div><div class="mp paused"><svg class="mk" viewBox="0 0 32 32"><use href="#mark"/></svg><span class="lab">Paused</span><span class="clock">12:07</span><button class="btn">Resume</button><button class="btn stop">Stop</button></div></div></div>
+    <div class="row"><div><h3>Writing notes</h3><p>After Stop: transcript, then notes.</p></div>
+      <div><div class="mp"><svg class="mk" viewBox="0 0 32 32"><use href="#mark"/></svg><span class="lab muted">Writing notes</span><span class="base"><i></i></span></div></div></div>
+  </div>
+  <div class="row"><div><h3>Notes failed</h3><p>In the Library. Nothing is lost.</p></div>
+    <div class="banner" role="alert"><div class="t"><b>Notes didn't finish</b>The audio and transcript are kept. Try again when the provider is back.</div><button class="retry">Retry notes</button></div></div>
+</div>
+<script>
+(function () {
+  let s = 754, paused = false, stopped = false, lvl = .5, target = .5, next = 0;
+  const $ = id => document.getElementById(id), mp = $("mp"), cv = $("cv");
+  const css = getComputedStyle(document.documentElement);
+  const NEON = [1, 2, 3, 4].map(i => css.getPropertyValue("--neon-" + i).trim() || "#FF4F1F");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fmt = n => Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+  $("clock").textContent = fmt(s);
+  setInterval(() => { if (!paused && !stopped) $("clock").textContent = fmt(++s); }, 1000);
+  function draw(t) {
+    if (cv.isConnected && !paused) {
+      if (t > next) { target = Math.random() < .25 ? .05 : .2 + Math.random() * .6; next = t + 160 + Math.random() * 300; }
+      lvl += (target - lvl) * .15;
+      const d = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+      if (cv.width !== Math.round(W * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+      const x = cv.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, W, H); x.globalCompositeOperation = "lighter";
+      const tt = reduced ? 1200 : t, lv = reduced ? .6 : lvl;
+      NEON.forEach((c, i) => {
+        const amp = H * .46 * (.2 + lv * .8), sp = (2 * Math.PI / 2600) * [1, 1.35, 1.7, 2][i];
+        x.beginPath(); for (let p = 0; p <= W; p += 2) { const u = p / W, v = H / 2 + amp * Math.pow(Math.sin(Math.PI * u), 2.4) * Math.sin(u * (.9 + i * .4) * Math.PI * 2 + tt * sp + i * 1.9); p ? x.lineTo(p, v) : x.moveTo(p, v); }
+        x.strokeStyle = c; x.lineWidth = 1.6; x.shadowColor = c; x.shadowBlur = 8; x.stroke();
+      });
+      x.globalCompositeOperation = "source-over";
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+  $("pause").onclick = () => {
+    paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; $("lab").textContent = paused ? "Paused" : "Meeting";
+    mp.classList.toggle("live", !paused); mp.classList.toggle("paused", paused); cv.style.display = paused ? "none" : "";
+  };
+  $("stop").onclick = () => {
+    stopped = true; mp.className = "mp"; ["pause", "stop", "clock"].forEach(id => $(id).remove()); cv.remove();
+    $("lab").textContent = "Writing notes"; $("lab").classList.add("muted");
+    const b = document.createElement("span"); b.className = "base"; b.innerHTML = "<i></i>"; mp.appendChild(b);
+  };
+})();
+</script>
+</body>
+</html>

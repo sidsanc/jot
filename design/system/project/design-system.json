@@ -1,0 +1,150 @@
+{
+  "v": 3,
+  "layout": "files",
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-04T03:32:01Z"
+  },
+  "title": "J.O.T",
+  "namespace": "Jot",
+  "libraries": [],
+  "sections": {},
+  "groups": [
+    "Logo",
+    "Wireframes"
+  ],
+  "assetGroups": {
+    "Logo": {
+      "name": "Logo",
+      "tile": "s",
+      "order": [
+        "jot-mark.svg",
+        "jot-mark-light.svg",
+        "jot-mark-live.svg",
+        "jot-wordmark.svg",
+        "jot-lockup.svg",
+        "jot-lockup-light.svg",
+        "jot-app-icon.svg"
+      ],
+      "files": {
+        "jot-mark.svg": {
+          "name": "jot-mark.svg",
+          "blob": "1855d0fa25e121fbf04aeae086a17f21",
+          "size": 568,
+          "type": "image/svg+xml"
+        },
+        "jot-mark-light.svg": {
+          "name": "jot-mark-light.svg",
+          "blob": "a6fe04a1428fa1f2b2e6065cb8d54496",
+          "size": 568,
+          "type": "image/svg+xml"
+        },
+        "jot-mark-live.svg": {
+          "name": "jot-mark-live.svg",
+          "blob": "9e27e19733c2f56d4f9103eb420e3093",
+          "size": 867,
+          "type": "image/svg+xml"
+        },
+        "jot-wordmark.svg": {
+          "name": "jot-wordmark.svg",
+          "blob": "6560361e9c379bd23193574fe7196c47",
+          "size": 688,
+          "type": "image/svg+xml"
+        },
+        "jot-lockup.svg": {
+          "name": "jot-lockup.svg",
+          "blob": "3240bfc701c8919c8ae0041682e8a50c",
+          "size": 1151,
+          "type": "image/svg+xml"
+        },
+        "jot-lockup-light.svg": {
+          "name": "jot-lockup-light.svg",
+          "blob": "2ffdb62b36d7b37bddf2cc84300dfd31",
+          "size": 1151,
+          "type": "image/svg+xml"
+        },
+        "jot-app-icon.svg": {
+          "name": "jot-app-icon.svg",
+          "blob": "616117f34cfcb8e45da403787a6ffabb",
+          "size": 954,
+          "type": "image/svg+xml"
+        }
+      }
+    },
+    "Wireframes": {
+      "name": "Wireframes",
+      "tile": "l",
+      "order": [
+        "01-dictation-windows.svg",
+        "02-dictation-android.svg",
+        "03-android-onboarding.svg",
+        "04-library-windows-history.svg",
+        "05-library-windows-sections.svg",
+        "06-library-android.svg",
+        "07-meetings.svg",
+        "08-model-download.svg"
+      ],
+      "files": {
+        "01-dictation-windows.svg": {
+          "name": "01-dictation-windows.svg",
+          "blob": "f00b0f5247ecf97278c6b7e1aed70fe0",
+          "size": 52298,
+          "type": "image/svg+xml"
+        },
+        "02-dictation-android.svg": {
+          "name": "02-dictation-android.svg",
+          "blob": "520598046af453e068506bc76045abfa",
+          "size": 41048,
+          "type": "image/svg+xml"
+        },
+        "03-android-onboarding.svg": {
+          "name": "03-android-onboarding.svg",
+          "blob": "26c15a75a140e9bf69eb25812b848c5b",
+          "size": 23068,
+          "type": "image/svg+xml"
+        },
+        "04-library-windows-history.svg": {
+          "name": "04-library-windows-history.svg",
+          "blob": "e9b0edbc5ed895bcfa32163d17b2d4ff",
+          "size": 16236,
+          "type": "image/svg+xml"
+        },
+        "05-library-windows-sections.svg": {
+          "name": "05-library-windows-sections.svg",
+          "blob": "de5ac6620ea59265e013afb97355865f",
+          "size": 36868,
+          "type": "image/svg+xml"
+        },
+        "06-library-android.svg": {
+          "name": "06-library-android.svg",
+          "blob": "95de36591d3178487478312256121147",
+          "size": 28399,
+          "type": "image/svg+xml"
+        },
+        "07-meetings.svg": {
+          "name": "07-meetings.svg",
+          "blob": "ab19cba3dbbd68fdb03dbf873d9c1844",
+          "size": 26160,
+          "type": "image/svg+xml"
+        },
+        "08-model-download.svg": {
+          "name": "08-model-download.svg",
+          "blob": "9e68c3e29a7ff6ccb0c44d670278bb8b",
+          "size": 26475,
+          "type": "image/svg+xml"
+        }
+      }
+    }
+  },
+  "blobs": {},
+  "docs": {
+    "readme": "project/README.md",
+    "sections": []
+  },
+  "lastChange": {
+    "by": "Siddhant Sancheti",
+    "at": "2026-12-04T04:37:00Z",
+    "via": "Claude Code",
+    "note": "Ember rebuild: porcelain and basalt with an ember accent, smoked-glass pill and Android button, neon voice ribbon, the monogram mic mark (Logo group), wireframes redrawn."
+  }
+}

@@ -1,0 +1,241 @@
+<!-- @dsCard group="Dictation" height=720 subtitle="Windows pill: smoked glass, the voice ribbon, every state. Hold the button (or Space) to run a take." -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --e-out: cubic-bezier(0.23, 1, 0.32, 1); --e-exit: cubic-bezier(0.4, 0, 1, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bed); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { padding: 24px; display: grid; gap: 20px; }
+  h2 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-muted); }
+
+  /* ---- the pill ---- */
+  .jp {
+    position: relative; height: 44px; width: var(--w, 200px); flex: none;
+    display: flex; align-items: center; gap: 12px; padding: 0 14px 0 12px;
+    border-radius: 22px; background: var(--glass); color: var(--on-glass);
+    -webkit-backdrop-filter: blur(28px) saturate(1.8); backdrop-filter: blur(28px) saturate(1.8);
+    box-shadow: var(--shadow-glass);
+    transition: width 200ms var(--e-out), opacity 150ms var(--e-exit);
+    overflow: hidden;
+  }
+  .jp.gone { opacity: 0; }
+  .mk { width: 22px; height: 22px; flex: none; color: var(--on-glass); transition: color 200ms var(--e-out); }
+  .mk * { fill: none; stroke: currentColor; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+  .jp[data-live] .mk * { stroke: url(#neon); }
+  .jp[data-tone="danger"] .mk { color: var(--danger-glass); }
+  .jp[data-tone="warn"] .mk { color: var(--warn-glass); }
+  .jp[data-tone="quiet"] .mk { color: var(--on-glass-muted); }
+  .rb { height: 32px; width: var(--rw, 100%); flex: 0 1 auto; display: none; transition: width 200ms var(--e-out); }
+  .jp[data-live] .rb { display: block; }
+  .jp[data-words] .rb { --rw: 88px; flex: none; }
+  .wd {
+    flex: 1; min-width: 0; display: flex; justify-content: flex-end; white-space: nowrap; overflow: hidden;
+    font-size: 14px; line-height: 20px;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 32px); mask-image: linear-gradient(90deg, transparent 0, #000 32px);
+  }
+  .jp[data-live]:not([data-words]) .wd { display: none; }
+  .jp[data-align="start"] .wd { justify-content: flex-start; -webkit-mask-image: none; mask-image: none; }
+  .wd .w { margin-left: .28em; }
+  .muted { color: var(--on-glass-muted); }
+  .warnt { color: var(--warn-glass); }
+  .st { font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; flex: none; color: var(--ok-glass); }
+  .st.held { color: var(--on-glass-muted); }
+  .tm { font-family: var(--font-mono); font-size: 13px; color: var(--on-glass-muted); font-variant-numeric: tabular-nums; flex: none; }
+  .act {
+    flex: none; height: 30px; padding: 0 14px; border: 0; border-radius: 15px; cursor: pointer;
+    font: 600 13px/18px var(--font-sans); background: var(--accent); color: var(--on-accent);
+    transition: transform 140ms var(--e-out), background-color 140ms;
+  }
+  .act:hover { background: var(--accent-press); }
+  .act.quiet { background: transparent; color: var(--on-glass); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+  .act.quiet:hover { background: rgba(255, 255, 255, .08); }
+  .act:active { transform: scale(.97); }
+  .act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bl { position: absolute; left: 46px; right: 16px; bottom: 7px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, .14); display: none; }
+  .bl i { position: absolute; inset: 0 auto 0 0; width: calc(var(--p, 0) * 100%); border-radius: 1px; background: var(--accent); transition: width 200ms var(--e-out); }
+  .jp[data-base] .bl { display: block; }
+  .rm .jp, .rm .rb, .rm .bl i { transition-duration: 0ms !important; }
+  .rm .jp.gone { transition: opacity 150ms linear !important; }
+  @media (prefers-reduced-motion: reduce) { .jp, .rb, .bl i { transition-duration: 0ms; } .jp.gone { transition: opacity 150ms linear; } }
+  @media (prefers-reduced-transparency: reduce) { .jp { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+  /* ---- live stage: a busy app behind the glass ---- */
+  .stage { position: relative; height: 200px; border-radius: 12px; overflow: hidden; background: var(--surface); border: 1px solid var(--rule); display: grid; place-items: end center; padding-bottom: 24px; }
+  .stage .doc { position: absolute; inset: 0; padding: 20px 24px; font-size: 15px; line-height: 22px; color: var(--ink-muted); max-width: 62%; }
+  .stage .doc b { display: block; color: var(--ink); font-size: 18px; line-height: 24px; margin-bottom: 8px; font-weight: 600; }
+  .stage .doc em { font-style: normal; color: var(--ink); }
+  .stage .blk { position: absolute; border-radius: 12px; }
+  .stage .b1 { right: 24px; top: 20px; width: 220px; height: 120px; background: var(--accent); }
+  .stage .b2 { right: 140px; top: 90px; width: 160px; height: 96px; background: var(--neon-4); opacity: .55; }
+  .caret { display: inline-block; width: 1px; height: 18px; background: var(--ink); vertical-align: -3px; margin-left: 1px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .hold { height: 32px; padding: 0 14px; border-radius: 4px; border: 0; cursor: pointer; user-select: none; touch-action: none; font: 600 13px/18px var(--font-sans); background: var(--accent); color: var(--on-accent); transition: transform 140ms var(--e-out); }
+  .hold.down, .hold:active { transform: scale(.97); background: var(--accent-press); }
+  .hold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  label.opt { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; line-height: 18px; color: var(--ink-muted); cursor: pointer; }
+  label.opt input { accent-color: var(--accent); margin: 0; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  /* ---- state strip on a mixed backdrop so the glass reads ---- */
+  .strip { border-radius: 12px; padding: 16px; border: 1px solid var(--rule);
+    background: linear-gradient(90deg, var(--surface) 0 58%, var(--accent-wash) 58%); }
+  .grid { margin: 0; display: grid; grid-template-columns: 172px 1fr; gap: 12px 16px; align-items: center; }
+  .grid dt { font-size: 13px; line-height: 18px; font-weight: 600; }
+  .grid dt small { display: block; font-weight: 400; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  .grid dd { margin: 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="neon" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF4F1F"/><stop offset=".333" stop-color="#FFB21E"/><stop offset=".667" stop-color="#FF2D7A"/><stop offset="1" stop-color="#A66BFF"/>
+    </linearGradient>
+    <symbol id="mark" viewBox="0 0 32 32"><circle cx="15.4" cy="11" r="5.6"/><path d="M26 3.6V13a9.4 9.4 0 0 1-18.23 3.21"/><path d="M16.6 22.4V28.4M11 28.4h11.2"/></symbol>
+  </defs>
+</svg>
+<div class="wrap" id="root">
+  <h2>Try it</h2>
+  <div class="stage">
+    <div class="doc"><b>Reply to Priya</b><span id="typed"></span><span class="caret"></span><br><br>Thanks for the numbers. <em>Q3 is ahead of plan</em>, the hiring note is attached.</div>
+    <div class="blk b1"></div><div class="blk b2"></div>
+    <div class="jp gone" id="live" aria-hidden="true"></div>
+  </div>
+  <div class="controls">
+    <button class="hold" id="hold" aria-describedby="hint">Hold to talk</button>
+    <span class="sr" id="hint">Hold the button or the Space key while focused, then let go.</span>
+    <label class="opt"><input type="checkbox" id="optClean"> Cleanup on</label>
+    <label class="opt"><input type="checkbox" id="optHeld"> Field changed (held for Copy)</label>
+    <label class="opt"><input type="checkbox" id="optSilent"> Say nothing</label>
+    <label class="opt"><input type="checkbox" id="optRm"> Reduced motion</label>
+  </div>
+  <div class="sr" aria-live="polite" id="announce"></div>
+
+  <h2>Every state, life size</h2>
+  <div class="strip"><dl class="grid" id="grid"></dl></div>
+</div>
+
+<script>
+(function () {
+  const S = {
+    listen:      { label: "Listening", note: "Key down. Shown at once, no entrance.", w: 200, live: 1 },
+    words:       { label: "Listening, words", note: "Ribbon compresses; partials on the right.", w: 400, live: 1, words: "send the deck to Priya by Friday and" },
+    long:        { label: "Long take", note: "After 20 s the clock shows.", w: 440, live: 1, words: "the numbers from last quarter so she", time: "0:24" },
+    transcribing:{ label: "Transcribing", note: "Release. Baseline to 45%.", w: 200, text: "Transcribing", cls: "muted", p: .45 },
+    cleaning:    { label: "Cleaning up", note: "Only when cleanup is on.", w: 210, text: "Cleaning up", cls: "muted", p: .84 },
+    inserted:    { label: "Inserted", note: "Stays 1.4 s.", w: 330, stamp: "Inserted", tail: "by Friday with the appendix." },
+    skipped:     { label: "Cleanup skipped", note: "Inserted as heard; says why.", w: 420, stamp: "Inserted", text: "Cleanup skipped, timed out", cls: "warnt" },
+    held:        { label: "Held for Copy", note: "Stays until Copy, Esc or a new take.", w: 440, stamp: "Held", stCls: "held", tail: "by Friday with the appendix.", act: "Copy" },
+    copied:      { label: "Copied", note: "History written now.", w: 240, stamp: "Copied", text: "Ready to paste" },
+    nothing:     { label: "Heard nothing", note: "Not an error. 2.4 s.", w: 220, tone: "quiet", text: "Heard nothing", cls: "muted" },
+    micoff:      { label: "Microphone off", note: "Danger mark plus words.", w: 410, tone: "danger", text: "Microphone is off for J.O.T", act: "Open settings", quiet: 1 },
+    model:       { label: "Model missing", note: "Before the first download.", w: 360, tone: "warn", text: "No speech model yet", act: "Download", quiet: 1 }
+  };
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const markSvg = () => { const d = document.createElement("span"); d.innerHTML = '<svg class="mk" viewBox="0 0 32 32" aria-hidden="true"><use href="#mark"/></svg>'; return d.firstChild; };
+
+  function paint(n, s, words) {
+    n.innerHTML = ""; n.style.setProperty("--w", s.w + "px");
+    const on = (k, v) => v ? n.setAttribute(k, "") : n.removeAttribute(k);
+    const ws = words != null ? words : s.words;
+    on("data-live", s.live); on("data-words", ws); on("data-base", s.p != null);
+    s.tone ? n.dataset.tone = s.tone : delete n.dataset.tone;
+    n.appendChild(markSvg());
+    if (s.live) n.appendChild(el("canvas", "rb"));
+    if (s.stamp) n.appendChild(el("span", "st " + (s.stCls || ""), s.stamp));
+    const wd = el("div", "wd");
+    if (ws) ws.split(" ").forEach(t => wd.appendChild(el("span", "w", t)));
+    else if (s.text) wd.appendChild(el("span", s.cls || "", s.text));
+    else if (s.tail) wd.appendChild(el("span", "", s.tail));
+    (s.text && !ws) ? n.dataset.align = "start" : delete n.dataset.align;
+    n.appendChild(wd);
+    if (s.time) n.appendChild(el("span", "tm", s.time));
+    if (s.act) n.appendChild(el("button", "act" + (s.quiet ? " quiet" : ""), s.act));
+    if (s.p != null) { const b = el("span", "bl"); b.appendChild(el("i")); n.appendChild(b); n.style.setProperty("--p", s.p); }
+  }
+
+  const grid = document.getElementById("grid");
+  Object.values(S).forEach(s => { const dt = el("dt", null, s.label); dt.appendChild(el("small", null, s.note)); const dd = el("dd"); const p = el("div", "jp"); paint(p, s); dd.appendChild(p); grid.appendChild(dt); grid.appendChild(dd); });
+
+  /* the voice ribbon: four neon strands, additive, enveloped at the ends; amplitude follows the level */
+  const css = getComputedStyle(document.documentElement);
+  const NEON = [1, 2, 3, 4].map(i => css.getPropertyValue("--neon-" + i).trim() || ["#FF4F1F", "#FFB21E", "#FF2D7A", "#A66BFF"][i - 1]);
+  const root = document.getElementById("root");
+  const reduced = () => root.classList.contains("rm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function ribbon(cv, t, level) {
+    const d = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (!W) return;
+    if (cv.width !== Math.round(W * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+    const x = cv.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, W, H);
+    x.globalCompositeOperation = "lighter";
+    NEON.forEach((c, i) => {
+      const amp = H * .48 * (.18 + level * .82) * (.6 + .4 * Math.sin(t * .0011 * (i + 1) + i * 2));
+      const fq = (W < 120 ? .9 : 1.3) + i * .4, sp = (2 * Math.PI / 2600) * [1, 1.35, 1.7, 2][i], ph = i * 1.9;
+      const y = u => H / 2 + amp * Math.pow(Math.sin(Math.PI * u), 2.4) * Math.sin(u * fq * Math.PI * 2 + t * sp + ph);
+      x.beginPath(); for (let px = 0; px <= W; px += 2) { const v = y(px / W); px ? x.lineTo(px, v) : x.moveTo(px, v); }
+      for (let px = W; px >= 0; px -= 2) x.lineTo(px, H - y(px / W));
+      x.closePath(); x.fillStyle = c + "33"; x.fill();
+      x.beginPath(); for (let px = 0; px <= W; px += 2) { const v = y(px / W); px ? x.lineTo(px, v) : x.moveTo(px, v); }
+      x.strokeStyle = c; x.lineWidth = 1.8; x.shadowColor = c; x.shadowBlur = 10; x.stroke(); x.shadowBlur = 0;
+    });
+    x.globalCompositeOperation = "source-over";
+  }
+
+  /* live take */
+  const live = document.getElementById("live"), hold = document.getElementById("hold"), typed = document.getElementById("typed"), say = document.getElementById("announce");
+  const opt = id => document.getElementById(id).checked;
+  const SENT = "sounds good, I will send the deck by Friday".split(" ");
+  let timers = [], taking = false, spoken = [];
+  const later = (ms, f) => timers.push(setTimeout(f, ms));
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+  const show = (s, w) => { live.classList.remove("gone"); paint(live, s, w); };
+  const leave = ms => later(ms, () => live.classList.add("gone"));
+
+  let lvl = .5, target = .6, next = 0;
+  function loop(t) {
+    if (t > next) { target = Math.random() < .18 ? .05 : .3 + Math.random() * .7; next = t + 120 + Math.random() * 260; }
+    lvl += (target - lvl) * .18; // about dur-level at 60 fps
+    const frozen = reduced();
+    document.querySelectorAll(".jp[data-live] .rb").forEach(cv => ribbon(cv, frozen ? 1200 : t, frozen ? .7 : lvl));
+    requestAnimationFrame(loop);
+  }
+
+  function down() {
+    if (taking) return;
+    clear(); taking = true; spoken = []; hold.classList.add("down");
+    show(S.listen); say.textContent = "Listening";
+    if (opt("optSilent")) return;
+    SENT.forEach((w, i) => later(500 + i * 260, () => { spoken.push(w); show(Object.assign({}, S.words, { w: Math.min(440, 300 + spoken.length * 14) }), spoken.join(" ")); }));
+  }
+  function up() {
+    if (!taking) return;
+    taking = false; hold.classList.remove("down"); clear();
+    if (!spoken.length) { show(S.nothing); say.textContent = "Heard nothing"; leave(2400); return; }
+    const text = spoken.join(" ").replace(/^./, c => c.toUpperCase()) + ".";
+    show(Object.assign({}, S.transcribing, { p: 0 })); say.textContent = "Transcribing";
+    requestAnimationFrame(() => requestAnimationFrame(() => live.style.setProperty("--p", .45)));
+    let at = 520;
+    if (opt("optClean")) { later(at, () => show(S.cleaning)); at += 560; }
+    later(at, () => {
+      if (opt("optHeld")) {
+        show(Object.assign({}, S.held, { tail: text })); say.textContent = "Couldn't type here. Text is ready to copy";
+        live.querySelector(".act").onclick = () => { show(S.copied); say.textContent = "Copied"; leave(1400); };
+      } else {
+        typed.textContent = text; show(Object.assign({}, S.inserted, { tail: text.split(" ").slice(-4).join(" ") }));
+        say.textContent = "Inserted"; leave(1400);
+      }
+    });
+  }
+  hold.addEventListener("pointerdown", e => { hold.setPointerCapture(e.pointerId); down(); });
+  hold.addEventListener("pointerup", up); hold.addEventListener("pointercancel", up);
+  hold.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); down(); } });
+  hold.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); up(); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { clear(); live.classList.add("gone"); } });
+  document.getElementById("optRm").addEventListener("change", e => root.classList.toggle("rm", e.target.checked));
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

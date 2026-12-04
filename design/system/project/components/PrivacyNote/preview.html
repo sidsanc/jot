@@ -1,0 +1,48 @@
+<!-- @dsCard group="Library" height=330 subtitle="Where data lives, said at the moment of choice. Three forms: footer, inline note, disclosure line." -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bed); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { padding: 24px; display: grid; grid-template-columns: 220px 1fr; gap: 24px; align-items: start; }
+  .side { background: var(--surface-sunk); border: 1px solid var(--rule); border-radius: 8px; height: 260px; display: flex; flex-direction: column; justify-content: space-between; padding: 12px; }
+  .nav { display: grid; gap: 2px; }
+  .nav span { padding: 6px 10px; border-radius: 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-muted); }
+  .nav span.on { background: var(--accent-wash); color: var(--ink); }
+  .foot { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--fold); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  .sq { width: 8px; height: 8px; border-radius: 2px; background: var(--ok); flex: none; }
+  .col { display: grid; gap: 20px; }
+  .ctl { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 16px; }
+  .ctl .t { display: flex; justify-content: space-between; align-items: center; font-size: 15px; line-height: 22px; font-weight: 600; }
+  .sw { width: 40px; height: 20px; border-radius: 10px; background: var(--accent); position: relative; }
+  .sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--on-accent); }
+  .ctl p { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); max-width: 56ch; }
+  .ctl p b { color: var(--ink); font-weight: 600; }
+  .disc { display: grid; gap: 8px; }
+  .disc div { display: grid; grid-template-columns: 96px 1fr; gap: 12px; font-size: 14px; line-height: 20px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+  .disc div:last-child { border-bottom: 0; }
+  .disc dt, .disc .k { font-size: 11px; line-height: 20px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="side">
+    <div class="nav"><span class="on">History</span><span>Dictionary</span><span>Snippets</span><span>Styles</span><span>Meetings</span><span>Settings</span></div>
+    <div class="foot"><span class="sq" aria-hidden="true"></span>Stored on this PC only</div>
+  </div>
+  <div class="col">
+    <div class="ctl">
+      <div class="t">Keep meeting audio <span class="sw" role="switch" aria-checked="true" aria-label="Keep meeting audio"></span></div>
+      <p>Audio is kept <b>only for meetings you start</b>, on this PC, until you delete it. Dictation audio is never kept.</p>
+    </div>
+    <div class="disc" aria-label="Disclosure lines from Android onboarding">
+      <div><span class="k">Hears</span><span>Your voice, only while you hold the button.</span></div>
+      <div><span class="k">Reads</span><span>Which text field has focus, so the button knows where to type.</span></div>
+      <div><span class="k">Sends</span><span>Nothing, unless you choose a cleanup that sends text. Never audio.</span></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
