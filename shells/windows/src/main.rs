@@ -2,20 +2,35 @@
 
 //! Hold F8, release, and the dictated text is pasted into the focused field.
 //! The microphone is captured while F8 is held and discarded on release.
-//! Speech is a stand-in sentence until an on-device model is connected.
 
-use jot_engine::FixedSpeech;
-use jot_windows::{peak, Field, FieldState, Microphone, Surface, WindowsShell};
+use jot_engine::Speech;
+use jot_windows::{ensure_model, peak, Field, FieldState, Microphone, Surface, WhisperSpeech, WindowsShell};
 
 const HOTKEY: u16 = 0x77; // VK_F8
-const STAND_IN: &str = "Hello from J.O.T.";
 
 fn main() {
     println!("J.O.T  —  hold F8, speak, release.");
     println!("The focused field receives the text. Ctrl+C quits.");
-    println!("Speech model is not connected yet. This build pastes a stand-in sentence.");
     println!("Microphone audio is kept only while F8 is held, then discarded.");
-    let shell = WindowsShell::new(FixedSpeech::new(STAND_IN));
+    let model = match ensure_model() {
+        Ok(path) => path,
+        Err(err) => {
+            eprintln!("speech model: {err}");
+            eprintln!("A take cannot start until the model file matches its digest.");
+            std::process::exit(1);
+        }
+    };
+    println!("Loading the speech model.");
+    let speech = match WhisperSpeech::open(&model) {
+        Ok(speech) => speech,
+        Err(err) => {
+            eprintln!("speech model: {err}");
+            eprintln!("A take cannot start until the model file matches its digest.");
+            std::process::exit(1);
+        }
+    };
+    println!("Ready.");
+    let shell = WindowsShell::new(speech);
     if let Err(err) = run(shell) {
         eprintln!("J.O.T stopped: {err}");
         std::process::exit(1);
@@ -36,7 +51,7 @@ impl Field for FocusedField {
     }
 }
 
-fn run(mut shell: WindowsShell<FixedSpeech>) -> Result<(), String> {
+fn run<S: Speech>(mut shell: WindowsShell<S>) -> Result<(), String> {
     let (tx, rx) = std::sync::mpsc::channel();
     let mut slot = TX.lock().map_err(|_| "hotkey channel locked")?;
     *slot = Some(tx);

@@ -9,7 +9,7 @@ The engine is a Rust library, `jot-engine`, with a small C ABI added when the fi
 | Unit | Job |
 |---|---|
 | Session | Starts, cancels, and finishes a take. Phases are idle, listening, transcribing, resolving, and delivering. |
-| Speech | Turns 16 kHz mono audio into partial and final text. A model-backed take cannot start until a model path and digest are present. The Android recognizer is one Speech adapter. It reports partials and one final string. It does not own a second take. |
+| Speech | Turns 16 kHz mono audio into partial and final text. A model-backed take cannot start until a model path and digest are present. Windows loads ggml-tiny in-process after the SHA-256 matches, and does not spawn a whisper program. The Android recognizer is one Speech adapter. It reports partials and one final string. It does not own a second take. |
 | Resolver | Applies spoken punctuation, then a snippet match, then records the per-app style. |
 | Library | Dictionary, snippets, styles, history, and meetings in one private folder per device. |
 | Meetings | Keeps audio only after an explicit start. Notes can be retried without a new recording. |
