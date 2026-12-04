@@ -5,8 +5,8 @@
 
 use jot_engine::{Rewrite, Speech};
 use jot_windows::{
-    ensure_model, peak, ConfiguredCleanup, Field, FieldState, Microphone, Surface, WhisperSpeech,
-    WindowsShell,
+    ensure_model, peak, ConfiguredCleanup, Field, FieldState, Microphone, PillWindow, Surface,
+    WhisperSpeech, WindowsShell,
 };
 
 const HOTKEY: u16 = 0x77; // VK_F8
@@ -70,11 +70,29 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
         .map_err(|err| format!("keyboard hook failed: {err}"))?;
 
         let mut field = FocusedField;
+        let pill = match PillWindow::open() {
+            Ok(pill) => Some(pill),
+            Err(err) => {
+                eprintln!("pill: {err}");
+                None
+            }
+        };
         let mut mic: Option<Microphone> = None;
         let mut captured: usize = 0;
         let mut loudest: i16 = 0;
         loop {
             pump_messages();
+            if let Some(pill) = pill.as_ref() {
+                if pill.copy_clicked() {
+                    if let Ok(text) = shell.copy() {
+                        if let Ok(mut clipboard) = arboard::Clipboard::new() {
+                            let _ = clipboard.set_text(text);
+                        }
+                        pill.hide();
+                        println!("copied");
+                    }
+                }
+            }
             match rx.try_recv() {
                 Ok(HotkeyEvent::Down) => {
                     mic = None;
@@ -84,6 +102,9 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
                                 mic = Some(device);
                                 captured = 0;
                                 loudest = 0;
+                                if let Some(pill) = pill.as_ref() {
+                                    pill.show_listening();
+                                }
                                 println!("listening");
                             }
                             Err(err) => eprintln!("could not start: {err:?}"),
@@ -118,14 +139,31 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
                                     eprintln!("cleanup skipped");
                                 }
                                 match shell.surface() {
-                                    Surface::Idle => println!("transcript: {text}"),
+                                    Surface::Idle => {
+                                        if let Some(pill) = pill.as_ref() {
+                                            pill.hide();
+                                        }
+                                        println!("transcript: {text}");
+                                    }
                                     Surface::Holding { .. } => {
+                                        if let Some(pill) = pill.as_ref() {
+                                            pill.show_holding(&text);
+                                        }
                                         println!("held for copy: {text}");
                                     }
                                     other => println!("{other:?} transcript: {text}"),
                                 }
                             }
-                            Err(err) => eprintln!("take ended: {err:?}"),
+                            Err(err) => {
+                                if let Some(pill) = pill.as_ref() {
+                                    if matches!(shell.surface(), Surface::HeardNothing) {
+                                        pill.show_heard_nothing();
+                                    } else {
+                                        pill.hide();
+                                    }
+                                }
+                                eprintln!("take ended: {err:?}");
+                            }
                         }
                         if captured > 0 {
                             println!(
@@ -139,6 +177,9 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
                         match device.drain() {
                             Ok(frames) if !frames.is_empty() => {
                                 note(&mut captured, &mut loudest, &frames);
+                                if let Some(pill) = pill.as_ref() {
+                                    pill.set_level(loudest);
+                                }
                                 if let Err(err) = shell.push_audio(&frames) {
                                     eprintln!("could not keep samples: {err:?}");
                                     mic = None;

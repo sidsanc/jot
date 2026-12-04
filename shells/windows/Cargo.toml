@@ -17,6 +17,7 @@ ureq = { version = "2", features = ["json"] }
 whisper-rs = "0.16"
 windows = { version = "0.58", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
     "Win32_Security_Credentials",
     "Win32_System_Com",

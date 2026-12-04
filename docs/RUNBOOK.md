@@ -21,7 +21,7 @@ cargo test -p jot-windows
 cargo run -p jot-windows
 ```
 
-The tests use a fixture field and do not open a microphone. Hold F8 in the running shell and release it. While F8 is down, the default microphone is captured as 16 kHz mono and those samples are pushed into the session. Releasing F8 transcribes them on device and then drops the audio. The focused field receives that transcript. A field that cannot be verified keeps the text for copy. The terminal prints how many samples were captured and the peak level. It does not print the samples or the transcript.
+The tests use a fixture field and do not open a microphone or a window. Hold F8 in the running shell and release it. A small pill appears as soon as F8 goes down, before any text, and its bars follow the microphone level. The pill does not take focus. While F8 is down, the default microphone is captured as 16 kHz mono and those samples are pushed into the session. Releasing F8 transcribes them on device, drops the audio, and hides the pill when the field receives the text. A field that cannot be verified keeps the text on the pill until Copy. The terminal prints how many samples were captured and the peak level. It does not print the samples.
 
 ```
 cargo test -p jot-windows -- --ignored
