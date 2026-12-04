@@ -7,6 +7,7 @@ package com.sidsanc.jot
 enum class TakeSurface {
     Idle,
     Listening,
+    Inserted,
     Holding,
     HeardNothing,
 }
