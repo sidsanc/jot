@@ -1,6 +1,6 @@
 # J.O.T runbook
 
-The first thing that runs is the engine. The Windows and Android shells come after `cargo test` is green.
+The first thing that runs is the engine. The Windows and Android shells come after `cargo test` is green. GitHub Actions runs those tests and assembles the Android debug app on every pull request.
 
 ## Engine
 
