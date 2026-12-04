@@ -14,7 +14,7 @@ use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, CreateFontIndirectW, DeleteDC, DeleteObject, DrawTextW,
-    GetDC, GetDeviceCaps, ReleaseDC, SelectObject, SetBkMode, SetTextColor, AC_SRC_ALPHA,
+    GetDC, GetDeviceCaps, ANTIALIASED_QUALITY, ReleaseDC, SelectObject, SetBkMode, SetTextColor, AC_SRC_ALPHA,
     AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, LOGFONTW, LOGPIXELSX, TRANSPARENT,
     DT_CENTER, DT_END_ELLIPSIS, DT_SINGLELINE, DT_VCENTER,
 };
@@ -26,7 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
-use crate::pill::{pill_width, render, voice_level, PillPhase, PILL_HEIGHT};
+use crate::pill::{copy_box, pill_width, render, voice_level, PillPhase, CONTENT_LEFT, PAD, PILL_HEIGHT, RIBBON_COMPACT};
 
 const DWELL_OK: Duration = Duration::from_millis(1400);
 const DWELL_NOTHING: Duration = Duration::from_millis(2400);
@@ -394,25 +394,28 @@ unsafe fn paint_labels(
     }
     let body = CreateFontIndirectW(&LOGFONTW {
         lfHeight: (-14.0 * scale) as i32,
+        lfQuality: ANTIALIASED_QUALITY,
         lfFaceName: face,
         ..Default::default()
     });
     let stamp = CreateFontIndirectW(&LOGFONTW {
         lfHeight: (-11.0 * scale) as i32,
         lfWeight: 700,
+        lfQuality: ANTIALIASED_QUALITY,
         lfFaceName: face,
         ..Default::default()
     });
 
     let text_left = match phase {
-        PillPhase::Listening { words: true, .. } => ((14.0 + 16.0 + 10.0 + 88.0 + 8.0) * scale) as i32,
-        _ => ((14.0 + 16.0 + 10.0) * scale) as i32,
+        PillPhase::Listening { words: true, .. } => ((CONTENT_LEFT + RIBBON_COMPACT + 10.0) * scale) as i32,
+        _ => (CONTENT_LEFT * scale) as i32,
     };
-    let copy_left = width - ((14.0 + 72.0) * scale) as i32;
+    let (copy_x, _, copy_w, _) = copy_box(width, height, scale);
+    let copy_left = copy_x as i32;
     let right = match phase {
         PillPhase::Holding => copy_left - (8.0 * scale) as i32,
         PillPhase::Listening { long: true, .. } => width - (64.0 * scale) as i32,
-        _ => width - (14.0 * scale) as i32,
+        _ => width - (PAD * scale) as i32,
     };
 
     match phase {
@@ -424,7 +427,7 @@ unsafe fn paint_labels(
         PillPhase::Holding => {
             draw_stamp(memory, stamp, "HELD", text_left, height, 0x00C3BFC9);
             draw_body(memory, body, text, text_left + (48.0 * scale) as i32, right, height, 0x00EEF1F6);
-            draw_body(memory, body, "Copy", copy_left, width - (14.0 * scale) as i32, height, 0x001A1417);
+            draw_body(memory, body, "Copy", copy_left, (copy_x + copy_w) as i32, height, 0x001A1417);
         }
         PillPhase::Copied => {
             draw_stamp(memory, stamp, "COPIED", text_left, height, 0x00A8E07B);
@@ -488,7 +491,7 @@ unsafe fn draw_body(hdc: windows::Win32::Graphics::Gdi::HDC, font: windows::Win3
 fn restore_text_alpha(pixels: &mut [u8]) {
     for pixel in pixels.chunks_mut(4) {
         if pixel[3] == 0 && (pixel[0] | pixel[1] | pixel[2]) != 0 {
-            pixel[3] = 230;
+            pixel[3] = 240;
         }
     }
 }
