@@ -7,6 +7,8 @@ mod cleanup;
 mod field;
 mod mic;
 mod pill;
+#[cfg(windows)]
+mod pill_window;
 mod shell;
 #[cfg(windows)]
 mod speech;
@@ -18,6 +20,8 @@ pub use jot_engine::{Delivery, Phase, SessionError};
 pub use mic::Microphone;
 pub use mic::peak;
 pub use pill::Surface;
+#[cfg(windows)]
+pub use pill_window::PillWindow;
 pub use shell::WindowsShell;
 #[cfg(windows)]
 pub use speech::{ensure_model, WhisperSpeech};
