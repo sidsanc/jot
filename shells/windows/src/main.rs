@@ -5,8 +5,8 @@
 
 use jot_engine::{Rewrite, Speech};
 use jot_windows::{
-    ensure_model, peak, ConfiguredCleanup, Field, FieldState, Microphone, PillWindow, Surface,
-    WhisperSpeech, WindowsShell,
+    ensure_model, holding_for_copy, peak, ConfiguredCleanup, Field, FieldState, Microphone, PillWindow,
+    Surface, WhisperSpeech, WindowsShell,
 };
 
 const HOTKEY: u16 = 0x77; // VK_F8
@@ -83,14 +83,9 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
         loop {
             pump_messages();
             if let Some(pill) = pill.as_ref() {
+                pill.tick();
                 if pill.copy_clicked() {
-                    if let Ok(text) = shell.copy() {
-                        if let Ok(mut clipboard) = arboard::Clipboard::new() {
-                            let _ = clipboard.set_text(text);
-                        }
-                        pill.hide();
-                        println!("copied");
-                    }
+                    deliver_copy(&mut shell, pill);
                 }
             }
             match rx.try_recv() {
@@ -133,6 +128,10 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
                         }
                     }
                     if matches!(shell.surface(), Surface::Listening { .. }) {
+                        if let Some(pill) = pill.as_ref() {
+                            pill.show_transcribing();
+                            pump_messages();
+                        }
                         match shell.hotkey_up(&mut field) {
                             Ok(text) => {
                                 if shell.cleanup_skipped() {
@@ -141,7 +140,7 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
                                 match shell.surface() {
                                     Surface::Idle => {
                                         if let Some(pill) = pill.as_ref() {
-                                            pill.hide();
+                                            pill.show_inserted(&text, shell.cleanup_skipped());
                                         }
                                         println!("transcript: {text}");
                                     }
@@ -172,13 +171,29 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
                         }
                     }
                 }
+                Ok(HotkeyEvent::Copy) => {
+                    if let Some(pill) = pill.as_ref() {
+                        deliver_copy(&mut shell, pill);
+                    }
+                }
+                Ok(HotkeyEvent::Escape) => {
+                    shell.cancel();
+                    mic = None;
+                    if let Some(pill) = pill.as_ref() {
+                        pill.hide();
+                    }
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {
                     if let Some(device) = mic.as_ref() {
                         match device.drain() {
                             Ok(frames) if !frames.is_empty() => {
                                 note(&mut captured, &mut loudest, &frames);
                                 if let Some(pill) = pill.as_ref() {
-                                    pill.set_level(loudest);
+                                    let partial = match shell.surface() {
+                                        Surface::Listening { partial } => partial.clone(),
+                                        _ => String::new(),
+                                    };
+                                    pill.set_voice(loudest, &partial);
                                 }
                                 if let Err(err) = shell.push_audio(&frames) {
                                     eprintln!("could not keep samples: {err:?}");
@@ -208,6 +223,26 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
 enum HotkeyEvent {
     Down,
     Up,
+    Copy,
+    Escape,
+}
+
+fn send_hotkey(event: HotkeyEvent) {
+    if let Ok(slot) = TX.lock() {
+        if let Some(tx) = slot.as_ref() {
+            let _ = tx.send(event);
+        }
+    }
+}
+
+fn deliver_copy<S: Speech, R: Rewrite>(shell: &mut WindowsShell<S, R>, pill: &PillWindow) {
+    if let Ok(text) = shell.copy() {
+        if let Ok(mut clipboard) = arboard::Clipboard::new() {
+            let _ = clipboard.set_text(text);
+        }
+        pill.show_copied();
+        println!("copied");
+    }
 }
 
 static TX: std::sync::Mutex<Option<std::sync::mpsc::Sender<HotkeyEvent>>> =
@@ -215,6 +250,7 @@ static TX: std::sync::Mutex<Option<std::sync::mpsc::Sender<HotkeyEvent>>> =
 static KEY_DOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 unsafe extern "system" fn hook_proc(code: i32, wparam: windows::Win32::Foundation::WPARAM, lparam: windows::Win32::Foundation::LPARAM) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL};
     use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, KBDLLHOOKSTRUCT, HC_ACTION};
 
     if code == HC_ACTION as i32 {
@@ -237,6 +273,20 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: windows::Win32::Foundatio
                 }
             }
             return windows::Win32::Foundation::LRESULT(1);
+        }
+        if holding_for_copy() {
+            let up = (info.flags.0 & 0x80) != 0;
+            if !up && info.vkCode == 0x1B {
+                send_hotkey(HotkeyEvent::Escape);
+                return windows::Win32::Foundation::LRESULT(1);
+            }
+            if !up && info.vkCode == u32::from(b'C') {
+                let ctrl = (GetAsyncKeyState(VK_CONTROL.0 as i32) as u16) & 0x8000 != 0;
+                if ctrl {
+                    send_hotkey(HotkeyEvent::Copy);
+                    return windows::Win32::Foundation::LRESULT(1);
+                }
+            }
         }
     }
     CallNextHookEx(None, code, wparam, lparam)
