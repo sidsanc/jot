@@ -63,6 +63,14 @@ Cleanup is the second step. With no choice saved, the terminal prints the raw tr
 
 `byok`, `cloud`, and `self-hosted` call an OpenAI-compatible chat endpoint with the transcript only. Cleanup may add punctuation. It is instructed not to change words or invent a list. The call waits up to 30 seconds. If it does not answer, the raw transcript is inserted and the terminal says `cleanup skipped`. Cloud presets are `openai`, `groq`, and `openrouter`. The key is stored in Windows Credential Manager under `jot/cleanup`. `local` and `enterprise` are saved as choices and the take says `cleanup skipped` until those models are wired. Audio is still discarded.
 
-## macOS and iOS
+## macOS shell
+
+```
+cargo test -p jot-macos
+```
+
+The tests use a fixture field. They do not open a menu bar, a hotkey, or a window. Hold the hotkey and the pill is listening before any audio. Release inserts into a ready field. An unverified field keeps the text on the pill until Copy. The menu bar and the on-screen pill are attached on a Mac.
+
+## iOS
 
 No build and no device test in this round. iOS does not get a window drawn over other apps.
