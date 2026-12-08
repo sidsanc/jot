@@ -12,6 +12,14 @@ use jot_windows::{
 const HOTKEY: u16 = 0x77; // VK_F8
 
 fn main() {
+    // One scale for the pill. Without this, Windows stretches the window
+    // a second time and the ribbon turns into a blur.
+    unsafe {
+        use windows::Win32::UI::HiDpi::{
+            SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        };
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
     println!("J.O.T  —  hold F8, speak, release.");
     println!("The focused field receives the text. Ctrl+C quits.");
     println!("Microphone audio is kept only while F8 is held, then discarded.");
@@ -193,7 +201,7 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
                                         Surface::Listening { partial } => partial.clone(),
                                         _ => String::new(),
                                     };
-                                    pill.set_voice(loudest, &partial);
+                                    pill.set_voice(peak(&frames), &partial);
                                 }
                                 if let Err(err) = shell.push_audio(&frames) {
                                     eprintln!("could not keep samples: {err:?}");
@@ -201,7 +209,11 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
                                     shell.cancel();
                                 }
                             }
-                            Ok(_) => {}
+                            Ok(_) => {
+                                if let Some(pill) = pill.as_ref() {
+                                    pill.set_level(0);
+                                }
+                            }
                             Err(err) => {
                                 eprintln!("microphone: {err}");
                                 mic = None;
