@@ -3,34 +3,58 @@
 //! Glass dictation pill. It does not take keyboard focus, so the field
 //! the user was typing in stays the paste target.
 //!
-//! The body is the solid glass colour. Acrylic blur needs a WinUI island;
-//! this window uses the design's opaque fallback.
+//! The pill is two windows. Underneath, a popup shows the compositor's
+//! host backdrop brush (the blurred desktop that system acrylic is made
+//! of), clipped to an exact capsule. On top, a
+//! per-pixel-alpha layered window carries everything we paint: the tint,
+//! rim, shadow, ribbon and glyphs. A layered window cannot blur what is
+//! behind it on its own, which is why the blur lives in its own window.
+//! When blur is unavailable (transparency effects off, high contrast, the
+//! call is refused) only the top window shows, painted as `glass-solid`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use windows::core::PCWSTR;
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, CreateFontIndirectW, DeleteDC, DeleteObject, DrawTextW,
-    GetDC, GetDeviceCaps, ANTIALIASED_QUALITY, ReleaseDC, SelectObject, SetBkMode, SetTextColor, AC_SRC_ALPHA,
-    AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, LOGFONTW, LOGPIXELSX, TRANSPARENT,
-    DT_CENTER, DT_END_ELLIPSIS, DT_SINGLELINE, DT_VCENTER,
+use windows::core::{s, w, Interface, PCWSTR};
+use windows::Foundation::Numerics::Vector2;
+use windows::System::DispatcherQueueController;
+use windows::UI::Composition::Desktop::DesktopWindowTarget;
+use windows::UI::Composition::{Compositor, CompositionRoundedRectangleGeometry, SpriteVisual};
+use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
+use windows::Win32::System::WinRT::{
+    CreateDispatcherQueueController, DispatcherQueueOptions, DQTAT_COM_NONE, DQTAT_COM_STA,
+    DQTYPE_THREAD_CURRENT,
 };
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::Foundation::{BOOL, COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_USE_HOSTBACKDROPBRUSH,
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+};
+use windows::Win32::Graphics::Gdi::{
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, GetDeviceCaps, ReleaseDC,
+    SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, LOGPIXELSX,
+};
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, GetClientRect, LoadCursorW, RegisterClassW, ShowWindow,
-    SystemParametersInfoW, UpdateLayeredWindow, CS_HREDRAW, CS_VREDRAW, IDC_ARROW,     SPI_GETCLIENTAREAANIMATION, SPI_GETWORKAREA, SW_HIDE, SW_SHOWNOACTIVATE,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA, WM_LBUTTONUP, WNDCLASSW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, GetClientRect, GetWindowLongPtrW, LoadCursorW, RegisterClassW,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW, UpdateLayeredWindow,
+    CS_HREDRAW, CS_VREDRAW, GWL_EXSTYLE, IDC_ARROW, MA_NOACTIVATE, SPI_GETCLIENTAREAANIMATION,
+    SPI_GETHIGHCONTRAST, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA, WM_LBUTTONUP, WM_MOUSEACTIVATE, WNDCLASSW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
-use crate::pill::{copy_box, pill_width, render, voice_level, PillPhase, CONTENT_LEFT, PAD, PILL_HEIGHT, RIBBON_COMPACT};
+use crate::pill::{
+    capsule_rect, copy_box, frame_size, halo, render_glass, voice_level, Glass, PillPhase, STILL_MS,
+};
 
 const DWELL_OK: Duration = Duration::from_millis(1400);
 const DWELL_NOTHING: Duration = Duration::from_millis(2400);
 const FADE: Duration = Duration::from_millis(150);
+/// The capsule sits this far above the taskbar, in logical pixels.
+const LIFT: f32 = 24.0;
 
 struct View {
     phase: PillPhase,
@@ -58,6 +82,10 @@ static VIEW: std::sync::LazyLock<Mutex<View>> = std::sync::LazyLock::new(|| {
 });
 static COPY_CLICKED: AtomicBool = AtomicBool::new(false);
 static HOLDING: AtomicBool = AtomicBool::new(false);
+/// The display scale, for hit-testing the held pill in the window procedure.
+static SCALE_BITS: AtomicU32 = AtomicU32::new(0x3F80_0000);
+/// Where the blur window currently sits, so it is only moved on a change.
+static GLASS_RECT: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
 
 pub fn holding_for_copy() -> bool {
     HOLDING.load(Ordering::SeqCst)
@@ -65,6 +93,8 @@ pub fn holding_for_copy() -> bool {
 
 pub struct PillWindow {
     hwnd: HWND,
+    /// The blur window under the glass, when the compositor accepted it.
+    backdrop: Option<HWND>,
     scale: f32,
     reduced_motion: bool,
 }
@@ -73,36 +103,43 @@ impl PillWindow {
     pub fn open() -> Result<Self, String> {
         unsafe {
             let instance = GetModuleHandleW(None).map_err(|err| err.to_string())?;
+            let cursor = LoadCursorW(None, IDC_ARROW).map_err(|err| err.to_string())?;
+            let screen = GetDC(None);
+            let dpi = GetDeviceCaps(screen, LOGPIXELSX).max(96);
+            let _ = ReleaseDC(None, screen);
+            let scale = dpi as f32 / 96.0;
+            SCALE_BITS.store(scale.to_bits(), Ordering::SeqCst);
+
+            let backdrop = open_backdrop(instance.into(), cursor);
+
             let class_name = wide("JotPill");
             let class = WNDCLASSW {
                 style: CS_HREDRAW | CS_VREDRAW,
                 lpfnWndProc: Some(wnd_proc),
                 hInstance: instance.into(),
-                hCursor: LoadCursorW(None, IDC_ARROW).map_err(|err| err.to_string())?,
+                hCursor: cursor,
                 lpszClassName: PCWSTR(class_name.as_ptr()),
                 ..Default::default()
             };
             if RegisterClassW(&class) == 0 {
                 return Err("pill window class was not registered".to_string());
             }
+            // Owned by the blur window, so it always stays above it.
             let hwnd = CreateWindowExW(
-                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT,
                 PCWSTR(class_name.as_ptr()),
                 PCWSTR(wide("J.O.T").as_ptr()),
                 WS_POPUP,
                 0,
                 0,
-                200,
-                PILL_HEIGHT,
-                None,
+                168,
+                32,
+                backdrop.unwrap_or_default(),
                 None,
                 instance,
                 None,
             )
             .map_err(|err| err.to_string())?;
-            let screen = GetDC(None);
-            let dpi = GetDeviceCaps(screen, LOGPIXELSX).max(96);
-            let _ = ReleaseDC(None, screen);
             let mut animations: i32 = 1;
             let _ = SystemParametersInfoW(
                 SPI_GETCLIENTAREAANIMATION,
@@ -113,7 +150,8 @@ impl PillWindow {
             let _ = ShowWindow(hwnd, SW_HIDE);
             Ok(Self {
                 hwnd,
-                scale: dpi as f32 / 96.0,
+                backdrop,
+                scale,
                 reduced_motion: animations == 0,
             })
         }
@@ -123,6 +161,14 @@ impl PillWindow {
         set_view(PillPhase::Listening { words: false, long: false }, "", 0.0, None);
         self.present();
         self.reveal();
+    }
+
+    pub fn set_level(&self, peak: i16) {
+        if let Ok(mut view) = VIEW.lock() {
+            if matches!(view.phase, PillPhase::Listening { .. }) {
+                view.target_level = voice_level(peak);
+            }
+        }
     }
 
     pub fn set_voice(&self, peak: i16, partial: &str) {
@@ -194,6 +240,9 @@ impl PillWindow {
         }
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
+            if let Some(backdrop) = self.backdrop {
+                let _ = ShowWindow(backdrop, SW_HIDE);
+            }
         }
     }
 
@@ -231,7 +280,9 @@ impl PillWindow {
         let moving = VIEW
             .lock()
             .map(|view| {
-                matches!(view.phase, PillPhase::Listening { .. })
+                matches!(view.phase, PillPhase::Listening { .. } | PillPhase::Transcribing)
+                    // Each state's glyph eases in over its first moments.
+                    || view.started.elapsed() <= Duration::from_millis(320)
                     || view.deadline.is_some_and(|deadline| {
                         deadline.saturating_duration_since(Instant::now()) <= FADE
                     })
@@ -244,6 +295,21 @@ impl PillWindow {
 
     fn reveal(&self) {
         unsafe {
+            if let Some(backdrop) = self.backdrop {
+                if blur_allowed() {
+                    let _ = ShowWindow(backdrop, SW_SHOWNOACTIVATE);
+                } else {
+                    let _ = ShowWindow(backdrop, SW_HIDE);
+                }
+            }
+            // Only a held pill takes clicks (the whole capsule copies). Every other
+            // state lets clicks fall through to whatever is underneath.
+            let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            let clear = ex & !(WS_EX_TRANSPARENT.0 as isize);
+            let wanted = if HOLDING.load(Ordering::SeqCst) { clear } else { clear | WS_EX_TRANSPARENT.0 as isize };
+            if wanted != ex {
+                SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, wanted);
+            }
             let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
         }
     }
@@ -252,10 +318,13 @@ impl PillWindow {
         let Some(frame) = snapshot(self.reduced_motion) else {
             return;
         };
-        let logical_w = pill_width(frame.phase);
-        let width = (logical_w as f32 * self.scale).round().max(1.0) as i32;
-        let height = (PILL_HEIGHT as f32 * self.scale).round().max(1.0) as i32;
-        let mut pixels = render(
+        let (width, height) = frame_size(frame.phase, self.scale);
+        let (x, y) = unsafe { place(width, height, self.scale) };
+        // The blur is on while the pill is fully up; it steps aside for the
+        // 150 ms fade, which the painted tint carries on its own.
+        let blurred = self.backdrop.is_some() && blur_allowed();
+        let glass = if blurred { Glass::Acrylic } else { Glass::Solid };
+        let pixels = draw_frame(
             frame.phase,
             frame.level,
             frame.time_ms,
@@ -263,22 +332,43 @@ impl PillWindow {
             height,
             self.scale,
             frame.fade,
+            glass,
+            &frame.text,
+            &frame.clock,
         );
         unsafe {
-            paint_labels(
-                &mut pixels,
-                width,
-                height,
-                self.scale,
-                frame.phase,
-                &frame.text,
-                &frame.clock,
-            );
-            if let Err(err) = blit(self.hwnd, &pixels, width, height) {
+            if let Some(backdrop) = self.backdrop {
+                if blurred && frame.fade >= 1.0 {
+                    fit_backdrop(backdrop, x, y, width, height, self.scale);
+                } else {
+                    let _ = ShowWindow(backdrop, SW_HIDE);
+                }
+            }
+            if let Err(err) = blit(self.hwnd, &pixels, x, y, width, height) {
                 eprintln!("pill: {err}");
             }
         }
     }
+}
+
+/// One whole frame as straight-alpha BGRA. `width` and
+/// `height` come from [`frame_size`].
+#[allow(clippy::too_many_arguments)]
+pub fn draw_frame(
+    phase: PillPhase,
+    level: f32,
+    time_ms: u32,
+    width: i32,
+    height: i32,
+    scale: f32,
+    fade: f32,
+    glass: Glass,
+    text: &str,
+    clock: &str,
+) -> Vec<u8> {
+    // The pill carries no words: state is told by motion and one glyph.
+    let _ = (text, clock);
+    render_glass(phase, level, time_ms, width, height, scale, fade, glass)
 }
 
 struct Snapshot {
@@ -307,7 +397,7 @@ fn snapshot(reduced_motion: bool) -> Option<Snapshot> {
         None => 1.0,
     };
     let time_ms = if reduced_motion {
-        0
+        STILL_MS
     } else {
         view.started.elapsed().as_millis() as u32
     };
@@ -320,7 +410,8 @@ fn snapshot(reduced_motion: bool) -> Option<Snapshot> {
     Some(Snapshot {
         phase: view.phase,
         text: view.text.clone(),
-        level: view.level,
+        // Reduced motion: one still frame at a fixed level.
+        level: if reduced_motion { 0.5 } else { view.level },
         time_ms,
         fade,
         clock,
@@ -347,18 +438,242 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe fn paint_labels(
-    pixels: &mut [u8],
-    width: i32,
-    height: i32,
-    scale: f32,
-    phase: PillPhase,
-    text: &str,
-    clock: &str,
-) {
+// ---- The blur window -------------------------------------------------------
+
+#[repr(C)]
+struct HighContrast {
+    size: u32,
+    flags: u32,
+    scheme: *mut u16,
+}
+
+#[repr(C)]
+struct OsVersion {
+    size: u32,
+    major: u32,
+    minor: u32,
+    build: u32,
+    platform: u32,
+    service_pack: [u16; 128],
+}
+
+/// Windows' build number, from ntdll (GetVersionEx lies without a manifest).
+unsafe fn windows_build() -> u32 {
+    let Ok(ntdll) = GetModuleHandleW(w!("ntdll.dll")) else { return 0 };
+    let Some(proc) = GetProcAddress(ntdll, s!("RtlGetVersion")) else { return 0 };
+    let rtl_get_version: unsafe extern "system" fn(*mut OsVersion) -> i32 = std::mem::transmute(proc);
+    let mut info = OsVersion {
+        size: std::mem::size_of::<OsVersion>() as u32,
+        major: 0,
+        minor: 0,
+        build: 0,
+        platform: 0,
+        service_pack: [0; 128],
+    };
+    if rtl_get_version(&mut info) == 0 {
+        info.build
+    } else {
+        0
+    }
+}
+
+/// Blur only when the user wants transparency and is not in high contrast.
+/// Read on every reveal, so flipping the setting applies to the next take.
+fn blur_allowed() -> bool {
+    unsafe {
+        let mut contrast = HighContrast {
+            size: std::mem::size_of::<HighContrast>() as u32,
+            flags: 0,
+            scheme: std::ptr::null_mut(),
+        };
+        let ok = SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            contrast.size,
+            Some(&mut contrast as *mut HighContrast as *mut _),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+        const HCF_HIGHCONTRASTON: u32 = 1;
+        if ok.is_ok() && contrast.flags & HCF_HIGHCONTRASTON != 0 {
+            return false;
+        }
+        let mut value: u32 = 1;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        let read = RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+            w!("EnableTransparency"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut value as *mut u32 as *mut _),
+            Some(&mut size),
+        );
+        // A missing value means the default, which is on.
+        read.is_err() || value != 0
+    }
+}
+
+/// The composition objects behind the blur window. They live on the UI
+/// thread for as long as the window does.
+struct Backdrop {
+    _queue: DispatcherQueueController,
+    _target: DesktopWindowTarget,
+    visual: SpriteVisual,
+    shape: CompositionRoundedRectangleGeometry,
+}
+
+thread_local! {
+    static BACKDROP: std::cell::RefCell<Option<Backdrop>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Create the popup that blurs the desktop under the glass. The blur is the
+/// compositor's host backdrop brush, clipped to an exact anti-aliased
+/// capsule, so nothing square shows past the glass. Returns None when the
+/// compositor is unavailable, and the pill falls back to solid glass.
+unsafe fn open_backdrop(instance: windows::Win32::Foundation::HINSTANCE, cursor: windows::Win32::UI::WindowsAndMessaging::HCURSOR) -> Option<HWND> {
+    // The host backdrop brush arrived in Windows 10 1903 (build 18362).
+    if windows_build() < 18362 {
+        return None;
+    }
+    let class_name = wide("JotPillGlass");
+    let class = WNDCLASSW {
+        lpfnWndProc: Some(backdrop_proc),
+        hInstance: instance,
+        hCursor: cursor,
+        lpszClassName: PCWSTR(class_name.as_ptr()),
+        ..Default::default()
+    };
+    if RegisterClassW(&class) == 0 {
+        return None;
+    }
+    // No redirection bitmap: the window shows only its composition visuals,
+    // so everything outside the capsule clip is clear.
+    let hwnd = CreateWindowExW(
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_NOREDIRECTIONBITMAP,
+        PCWSTR(class_name.as_ptr()),
+        PCWSTR(wide("J.O.T glass").as_ptr()),
+        WS_POPUP,
+        0,
+        0,
+        168,
+        32,
+        None,
+        None,
+        instance,
+        None,
+    )
+    .ok()?;
+    let destroy = |why: &str| {
+        eprintln!("pill: no blur ({why}); using solid glass");
+        let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd);
+        None
+    };
+    let on: BOOL = true.into();
+    if DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_USE_HOSTBACKDROPBRUSH,
+        &on as *const BOOL as *const _,
+        std::mem::size_of::<BOOL>() as u32,
+    )
+    .is_err()
+    {
+        return destroy("host backdrop refused");
+    }
+    let corner = DWMWCP_DONOTROUND;
+    let _ = DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_WINDOW_CORNER_PREFERENCE,
+        &corner as *const _ as *const _,
+        std::mem::size_of_val(&corner) as u32,
+    );
+    let no_border: u32 = 0xFFFF_FFFE;
+    let _ = DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_BORDER_COLOR,
+        &no_border as *const u32 as *const _,
+        std::mem::size_of::<u32>() as u32,
+    );
+
+    let built = (|| -> windows::core::Result<Backdrop> {
+        let mut options = DispatcherQueueOptions {
+            dwSize: std::mem::size_of::<DispatcherQueueOptions>() as u32,
+            threadType: DQTYPE_THREAD_CURRENT,
+            apartmentType: DQTAT_COM_STA,
+        };
+        let queue = match CreateDispatcherQueueController(options) {
+            Ok(queue) => queue,
+            // The thread already has COM in another apartment; use it as is.
+            Err(_) => {
+                options.apartmentType = DQTAT_COM_NONE;
+                CreateDispatcherQueueController(options)?
+            }
+        };
+        let compositor = Compositor::new()?;
+        let interop: ICompositorDesktopInterop = compositor.cast()?;
+        let target = interop.CreateDesktopWindowTarget(hwnd, false)?;
+        let visual = compositor.CreateSpriteVisual()?;
+        visual.SetBrush(&compositor.CreateHostBackdropBrush()?)?;
+        let shape = compositor.CreateRoundedRectangleGeometry()?;
+        visual.SetClip(&compositor.CreateGeometricClipWithGeometry(&shape)?)?;
+        target.SetRoot(&visual)?;
+        Ok(Backdrop { _queue: queue, _target: target, visual, shape })
+    })();
+    match built {
+        Ok(backdrop) => BACKDROP.with(|cell| *cell.borrow_mut() = Some(backdrop)),
+        Err(err) => return destroy(&err.message()),
+    }
+    let _ = ShowWindow(hwnd, SW_HIDE);
+    Some(hwnd)
+}
+
+/// Put the blur exactly under the capsule. The clip is anti-aliased and
+/// sits half a pixel inside the painted rim, which hides its edge.
+unsafe fn fit_backdrop(backdrop: HWND, frame_x: i32, frame_y: i32, width: i32, height: i32, scale: f32) {
+    let (cx, cy, cw, ch) = capsule_rect(width, height, scale);
+    let rect = (
+        frame_x + cx.round() as i32,
+        frame_y + cy.round() as i32,
+        (cw.round() as i32).max(1),
+        (ch.round() as i32).max(1),
+    );
+    let Ok(mut current) = GLASS_RECT.lock() else { return };
+    if *current != Some(rect) {
+        let (x, y, w, h) = rect;
+        let _ = SetWindowPos(backdrop, None, x, y, w, h, SWP_NOACTIVATE | SWP_NOZORDER);
+        BACKDROP.with(|cell| {
+            if let Some(glass) = cell.borrow().as_ref() {
+                let inset = 0.5 * scale.max(1.0);
+                let (w, h) = (w as f32, h as f32);
+                let _ = glass.visual.SetSize(Vector2 { X: w, Y: h });
+                let _ = glass.shape.SetOffset(Vector2 { X: inset, Y: inset });
+                let _ = glass.shape.SetSize(Vector2 { X: w - 2.0 * inset, Y: h - 2.0 * inset });
+                let r = (h - 2.0 * inset) / 2.0;
+                let _ = glass.shape.SetCornerRadius(Vector2 { X: r, Y: r });
+            }
+        });
+        *current = Some(rect);
+    }
+    let _ = ShowWindow(backdrop, SW_SHOWNOACTIVATE);
+}
+
+unsafe extern "system" fn backdrop_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    match msg {
+        WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+fn premultiply(pixels: &mut [u8]) {
+    for pixel in pixels.chunks_mut(4) {
+        let alpha = pixel[3] as u16;
+        for channel in 0..3 {
+            pixel[channel] = ((pixel[channel] as u16 * alpha + 127) / 255) as u8;
+        }
+    }
+}
+
+unsafe fn blit(hwnd: HWND, pixels: &[u8], x: i32, y: i32, width: i32, height: i32) -> Result<(), String> {
     let screen = GetDC(None);
     let memory = CreateCompatibleDC(screen);
-    let _ = ReleaseDC(None, screen);
     let info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -374,162 +689,18 @@ unsafe fn paint_labels(
     let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
     let bitmap = match CreateDIBSection(memory, &info, DIB_RGB_COLORS, &mut bits, None, 0) {
         Ok(bitmap) => bitmap,
-        Err(_) => {
+        Err(err) => {
             let _ = DeleteDC(memory);
-            return;
+            let _ = ReleaseDC(None, screen);
+            return Err(err.to_string());
         }
     };
-    if bits.is_null() {
-        let _ = DeleteObject(bitmap);
-        let _ = DeleteDC(memory);
-        return;
-    }
-    std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits as *mut u8, pixels.len());
-    let previous = SelectObject(memory, bitmap);
-    let _ = SetBkMode(memory, TRANSPARENT);
-
-    let mut face = [0u16; 32];
-    for (index, unit) in "Segoe UI".encode_utf16().take(31).enumerate() {
-        face[index] = unit;
-    }
-    let body = CreateFontIndirectW(&LOGFONTW {
-        lfHeight: (-14.0 * scale) as i32,
-        lfQuality: ANTIALIASED_QUALITY,
-        lfFaceName: face,
-        ..Default::default()
-    });
-    let stamp = CreateFontIndirectW(&LOGFONTW {
-        lfHeight: (-11.0 * scale) as i32,
-        lfWeight: 700,
-        lfQuality: ANTIALIASED_QUALITY,
-        lfFaceName: face,
-        ..Default::default()
-    });
-
-    let text_left = match phase {
-        PillPhase::Listening { words: true, .. } => ((CONTENT_LEFT + RIBBON_COMPACT + 10.0) * scale) as i32,
-        _ => (CONTENT_LEFT * scale) as i32,
-    };
-    let (copy_x, _, copy_w, _) = copy_box(width, height, scale);
-    let copy_left = copy_x as i32;
-    let right = match phase {
-        PillPhase::Holding => copy_left - (8.0 * scale) as i32,
-        PillPhase::Listening { long: true, .. } => width - (64.0 * scale) as i32,
-        _ => width - (PAD * scale) as i32,
-    };
-
-    match phase {
-        PillPhase::Inserted { skipped } => {
-            let words = if skipped { 0x005AC8FF } else { 0x00EEF1F6 };
-            draw_stamp(memory, stamp, "INSERTED", text_left, height, 0x00A8E07B);
-            draw_body(memory, body, text, text_left + (78.0 * scale) as i32, right, height, words);
-        }
-        PillPhase::Holding => {
-            draw_stamp(memory, stamp, "HELD", text_left, height, 0x00C3BFC9);
-            draw_body(memory, body, text, text_left + (48.0 * scale) as i32, right, height, 0x00EEF1F6);
-            draw_body(memory, body, "Copy", copy_left, (copy_x + copy_w) as i32, height, 0x001A1417);
-        }
-        PillPhase::Copied => {
-            draw_stamp(memory, stamp, "COPIED", text_left, height, 0x00A8E07B);
-        }
-        PillPhase::Listening { .. } => {
-            draw_body(memory, body, text, text_left, right, height, 0x00EEF1F6);
-            if !clock.is_empty() {
-                draw_body(
-                    memory,
-                    body,
-                    clock,
-                    width - (62.0 * scale) as i32,
-                    width - (14.0 * scale) as i32,
-                    height,
-                    0x00C3BFC9,
-                );
-            }
-        }
-        PillPhase::Transcribing | PillPhase::HeardNothing => {
-            draw_body(memory, body, text, text_left, right, height, 0x00C3BFC9);
-        }
-    }
-
-    SelectObject(memory, previous);
-    std::ptr::copy_nonoverlapping(bits as *const u8, pixels.as_mut_ptr(), pixels.len());
-    restore_text_alpha(pixels);
-    let _ = DeleteObject(body);
-    let _ = DeleteObject(stamp);
-    let _ = DeleteObject(bitmap);
-    let _ = DeleteDC(memory);
-}
-
-unsafe fn draw_stamp(hdc: windows::Win32::Graphics::Gdi::HDC, font: windows::Win32::Graphics::Gdi::HFONT, label: &str, left: i32, height: i32, color: u32) {
-    let previous = SelectObject(hdc, font);
-    let _ = SetTextColor(hdc, COLORREF(color));
-    let mut units = wide(label);
-    units.pop();
-    let mut rect = RECT { left, top: 0, right: left + 90, bottom: height };
-    let _ = DrawTextW(hdc, &mut units, &mut rect, DT_SINGLELINE | DT_VCENTER);
-    SelectObject(hdc, previous);
-}
-
-unsafe fn draw_body(hdc: windows::Win32::Graphics::Gdi::HDC, font: windows::Win32::Graphics::Gdi::HFONT, label: &str, left: i32, right: i32, height: i32, color: u32) {
-    if label.is_empty() || right <= left {
-        return;
-    }
-    let previous = SelectObject(hdc, font);
-    let _ = SetTextColor(hdc, COLORREF(color));
-    let mut units = wide(label);
-    units.pop();
-    let mut rect = RECT { left, top: 0, right, bottom: height };
-    let flags = if label == "Copy" {
-        DT_SINGLELINE | DT_VCENTER | DT_CENTER
-    } else {
-        DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS
-    };
-    let _ = DrawTextW(hdc, &mut units, &mut rect, flags);
-    SelectObject(hdc, previous);
-}
-
-fn restore_text_alpha(pixels: &mut [u8]) {
-    for pixel in pixels.chunks_mut(4) {
-        if pixel[3] == 0 && (pixel[0] | pixel[1] | pixel[2]) != 0 {
-            pixel[3] = 240;
-        }
-    }
-}
-
-fn premultiply(pixels: &mut [u8]) {
-    for pixel in pixels.chunks_mut(4) {
-        let alpha = pixel[3] as u16;
-        for channel in 0..3 {
-            pixel[channel] = ((pixel[channel] as u16 * alpha) / 255) as u8;
-        }
-    }
-}
-
-unsafe fn blit(hwnd: HWND, pixels: &[u8], width: i32, height: i32) -> Result<(), String> {
-    let screen = GetDC(None);
-    let memory = CreateCompatibleDC(screen);
-    let info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: width,
-            biHeight: -height,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: 0,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-    let bitmap = CreateDIBSection(memory, &info, DIB_RGB_COLORS, &mut bits, None, 0)
-        .map_err(|err| err.to_string())?;
     if !bits.is_null() {
         let mut straight = pixels.to_vec();
         premultiply(&mut straight);
         std::ptr::copy_nonoverlapping(straight.as_ptr(), bits as *mut u8, straight.len());
     }
     let previous = SelectObject(memory, bitmap);
-    let (x, y) = place(width, height);
     let destination = POINT { x, y };
     let size = SIZE { cx: width, cy: height };
     let origin = POINT { x: 0, y: 0 };
@@ -557,7 +728,9 @@ unsafe fn blit(hwnd: HWND, pixels: &[u8], width: i32, height: i32) -> Result<(),
     result.map_err(|err| err.to_string())
 }
 
-unsafe fn place(width: i32, height: i32) -> (i32, i32) {
+/// The frame's top left: centred, with the capsule (not the shadow margin)
+/// sitting [`LIFT`] above the work area's bottom.
+unsafe fn place(width: i32, height: i32, scale: f32) -> (i32, i32) {
     let mut work = RECT::default();
     let _ = SystemParametersInfoW(
         SPI_GETWORKAREA,
@@ -566,17 +739,23 @@ unsafe fn place(width: i32, height: i32) -> (i32, i32) {
         SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
     );
     let x = work.left + (work.right - work.left - width) / 2;
-    let y = work.bottom - height - 24;
+    let y = work.bottom - height + halo(scale) - (LIFT * scale).round() as i32;
     (x, y)
 }
 
 unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
+        WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         WM_LBUTTONUP => {
-            let x = (lparam.0 & 0xffff) as i16 as i32;
+            let x = (lparam.0 & 0xffff) as i16 as f32;
+            let y = ((lparam.0 >> 16) & 0xffff) as i16 as f32;
             let mut rect = RECT::default();
             let _ = GetClientRect(hwnd, &mut rect);
-            if HOLDING.load(Ordering::SeqCst) && x > rect.right - 100 {
+            let scale = f32::from_bits(SCALE_BITS.load(Ordering::SeqCst));
+            let (bx, by, bw, bh) = copy_box(rect.right, rect.bottom, scale);
+            let slop = 4.0 * scale;
+            let inside = x >= bx - slop && x <= bx + bw + slop && y >= by - slop && y <= by + bh + slop;
+            if HOLDING.load(Ordering::SeqCst) && inside {
                 COPY_CLICKED.store(true, Ordering::SeqCst);
             }
             LRESULT(0)

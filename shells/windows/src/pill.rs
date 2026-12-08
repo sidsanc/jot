@@ -20,46 +20,85 @@ pub enum PillPhase {
     HeardNothing,
 }
 
-pub const PILL_HEIGHT: i32 = 44;
+/// What sits behind the painted glass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Glass {
+    /// The system blurs the desktop behind the capsule; the paint is a tint over it.
+    Acrylic,
+    /// No blur available (reduced transparency, high contrast, old Windows):
+    /// the opaque `glass-solid` fallback.
+    Solid,
+}
 
-/// Logical layout shared with the window that draws the words.
-pub const PAD: f32 = 14.0;
-pub const MARK: f32 = 22.0;
-pub const GAP: f32 = 12.0;
-/// Where the ribbon and the words start, after the mark.
-pub const CONTENT_LEFT: f32 = PAD + MARK + GAP;
-/// The ribbon's width once partial words arrive.
-pub const RIBBON_COMPACT: f32 = 88.0;
+/// The capsule's height. Glass is always a capsule: radius is half of this.
+pub const PILL_HEIGHT: i32 = 28;
 
-pub fn pill_width(phase: PillPhase) -> i32 {
-    match phase {
-        PillPhase::Listening { words: false, .. } => 200,
-        PillPhase::Listening { long: false, .. } => 400,
-        PillPhase::Listening { long: true, .. } => 440,
-        PillPhase::Transcribing => 200,
-        PillPhase::Inserted { skipped: false } => 360,
-        PillPhase::Inserted { skipped: true } => 420,
-        PillPhase::Holding => 440,
-        PillPhase::Copied => 240,
-        PillPhase::HeardNothing => 220,
-    }
+/// The capsule's width. One size for every state, so the pill never jumps.
+pub const PILL_WIDTH: i32 = 96;
+
+/// Inset of the ribbon and glyphs from the capsule's ends, in logical pixels.
+pub const PAD: f32 = 12.0;
+/// Clear margin around the capsule for its drop shadow, in logical pixels.
+/// The window is this much larger than the glass on every side.
+pub const HALO: f32 = 14.0;
+
+/// The moment drawn when animations are off: every glyph has finished easing
+/// in and the transcribing light is mid-line.
+pub const STILL_MS: u32 = 550;
+
+pub fn pill_width(_phase: PillPhase) -> i32 {
+    PILL_WIDTH
+}
+
+/// The shadow margin in device pixels.
+pub fn halo(scale: f32) -> i32 {
+    (HALO * scale).round() as i32
+}
+
+/// The window's size in device pixels for a phase: the capsule plus its halo.
+pub fn frame_size(phase: PillPhase, scale: f32) -> (i32, i32) {
+    let m = halo(scale);
+    let w = (pill_width(phase) as f32 * scale).round().max(1.0) as i32;
+    let h = (PILL_HEIGHT as f32 * scale).round().max(1.0) as i32;
+    (w + 2 * m, h + 2 * m)
+}
+
+/// The glass capsule inside a frame, in device pixels: (left, top, width, height).
+pub fn capsule_rect(width: i32, height: i32, scale: f32) -> (f32, f32, f32, f32) {
+    let m = halo(scale) as f32;
+    let w = (width as f32 - 2.0 * m).max(1.0);
+    let h = (height as f32 - 2.0 * m).max(1.0);
+    (m, m, w, h)
 }
 
 /// Microphone peak mapped to the ribbon's 0 to 1 level.
+/// Current packet peak, opened up so ordinary speech moves the wave.
+/// A running maximum must not be passed in: the ribbon has to fall when you go quiet.
 pub fn voice_level(peak: i16) -> f32 {
-    (peak.unsigned_abs() as f32 / 14_000.0).clamp(0.0, 1.0)
+    let linear = (peak.unsigned_abs() as f32 / 6_000.0).clamp(0.0, 1.0);
+    linear.sqrt()
 }
 
+use std::cell::RefCell;
+
 use tiny_skia::{
-    BlendMode, Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Paint, Path,
-    PathBuilder, Pixmap, PixmapPaint, Point, SpreadMode, Stroke, Transform,
+    BlendMode, Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Mask, Paint, Path,
+    PathBuilder, Pixmap, PixmapPaint, Point, RadialGradient, Rect, Shader, SpreadMode, Stroke,
+    Transform,
 };
 
 // Design tokens (design/tokens_src.py), as RGB.
+const GLASS: [u8; 3] = [0x14, 0x10, 0x16];
 const GLASS_SOLID: [u8; 3] = [0x2A, 0x25, 0x30];
 const ON_GLASS: [u8; 3] = [0xF6, 0xF1, 0xEE];
 const ON_GLASS_MUTED: [u8; 3] = [0xC9, 0xBF, 0xC3];
+/// Success and warning on glass.
+const OK: [u8; 3] = [0x7B, 0xE0, 0xA8];
+const WARN: [u8; 3] = [0xFF, 0xC8, 0x5A];
 const EMBER: [u8; 3] = [0xFF, 0x4F, 0x1F];
+const WHITE: [u8; 3] = [0xFF, 0xFF, 0xFF];
+/// `shadow-glass`: warm, never pure black.
+const SHADOW: [u8; 3] = [0x12, 0x0A, 0x0E];
 const NEON: [[u8; 3]; 4] = [
     [0xFF, 0x4F, 0x1F],
     [0xFF, 0xB2, 0x1E],
@@ -69,10 +108,11 @@ const NEON: [[u8; 3]; 4] = [
 
 /// Paint one frame into a top-down BGRA buffer with straight alpha.
 ///
-/// Everything is drawn as anti-aliased vector paths. The body is the
-/// opaque glass fallback (`glass-solid`): a WinUI acrylic blur is not
-/// available from this window.
-pub fn render(
+/// `width` and `height` are the whole window (see [`frame_size`]): the glass
+/// capsule sits inside it with a [`HALO`] margin that carries the shadow.
+/// Everything is anti-aliased vector paths; glows are blurred on the CPU.
+#[allow(clippy::too_many_arguments)]
+pub fn render_glass(
     phase: PillPhase,
     level: f32,
     time_ms: u32,
@@ -80,24 +120,35 @@ pub fn render(
     height: i32,
     scale: f32,
     fade: f32,
+    glass: Glass,
 ) -> Vec<u8> {
     let width = width.max(1);
     let height = height.max(1);
     let fade = fade.clamp(0.0, 1.0);
-    let Some(mut pix) = Pixmap::new(width as u32, height as u32) else {
+    let Some(mut pix) = glass_layer(width, height, scale, glass) else {
         return vec![0u8; (width * height) as usize * 4];
     };
-    paint_glass(&mut pix, scale, fade);
-    if matches!(phase, PillPhase::Listening { .. }) {
-        paint_ribbon(&mut pix, scale, phase, level, time_ms, fade);
+    let cap = capsule_rect(width, height, scale);
+    let level = level.clamp(0.0, 1.0);
+    let (left, span) = ribbon_span(cap, scale);
+    match phase {
+        PillPhase::Listening { .. } => {
+            paint_light(&mut pix, cap, scale, left, span, level);
+            paint_ribbon(&mut pix, cap, scale, left, span, level, time_ms);
+        }
+        PillPhase::Transcribing => paint_sweep(&mut pix, cap, scale, left, span, time_ms),
+        PillPhase::Inserted { skipped } => {
+            paint_check(&mut pix, cap, scale, if skipped { WARN } else { OK }, time_ms)
+        }
+        PillPhase::Copied => paint_check(&mut pix, cap, scale, OK, time_ms),
+        PillPhase::Holding => paint_copy(&mut pix, cap, scale, time_ms),
+        PillPhase::HeardNothing => paint_flat(&mut pix, cap, scale, time_ms),
     }
-    if matches!(phase, PillPhase::Transcribing) {
-        paint_baseline(&mut pix, scale, 0.45, fade);
+    if fade < 1.0 {
+        for byte in pix.data_mut() {
+            *byte = (*byte as f32 * fade).round() as u8;
+        }
     }
-    if matches!(phase, PillPhase::Holding) {
-        paint_copy(&mut pix, scale, fade);
-    }
-    paint_mark(&mut pix, scale, phase, fade);
     to_straight_bgra(&pix)
 }
 
@@ -110,6 +161,39 @@ fn solid(rgb: [u8; 3], alpha: f32) -> Paint<'static> {
     paint.set_color(color(rgb, alpha));
     paint.anti_alias = true;
     paint
+}
+
+fn shaded(shader: Option<Shader<'static>>) -> Option<Paint<'static>> {
+    let mut paint = Paint::default();
+    paint.shader = shader?;
+    paint.anti_alias = true;
+    Some(paint)
+}
+
+fn linear(from: (f32, f32), to: (f32, f32), stops: Vec<GradientStop>) -> Option<Paint<'static>> {
+    shaded(LinearGradient::new(
+        Point::from_xy(from.0, from.1),
+        Point::from_xy(to.0, to.1),
+        stops,
+        SpreadMode::Pad,
+        Transform::identity(),
+    ))
+}
+
+/// An elliptical radial gradient centred at `c` with radii `r`.
+fn ellipse(c: (f32, f32), r: (f32, f32), stops: Vec<GradientStop>) -> Option<Paint<'static>> {
+    shaded(RadialGradient::new(
+        Point::from_xy(0.0, 0.0),
+        Point::from_xy(0.0, 0.0),
+        1.0,
+        stops,
+        SpreadMode::Pad,
+        Transform::from_row(r.0.max(0.01), 0.0, 0.0, r.1.max(0.01), c.0, c.1),
+    ))
+}
+
+fn stop(at: f32, rgb: [u8; 3], alpha: f32) -> GradientStop {
+    GradientStop::new(at, color(rgb, alpha))
 }
 
 fn capsule(x: f32, y: f32, w: f32, h: f32) -> Option<Path> {
@@ -127,321 +211,474 @@ fn capsule(x: f32, y: f32, w: f32, h: f32) -> Option<Path> {
     pb.finish()
 }
 
-fn paint_glass(pix: &mut Pixmap, scale: f32, fade: f32) {
-    let (w, h) = (pix.width() as f32, pix.height() as f32);
-    let Some(body) = capsule(0.0, 0.0, w, h) else { return };
-    pix.fill_path(&body, &solid(GLASS_SOLID, 0.94 * fade), FillRule::Winding, Transform::identity(), None);
+fn capsule_mask(width: u32, height: u32, cap: (f32, f32, f32, f32)) -> Option<Mask> {
+    let mut mask = Mask::new(width, height)?;
+    mask.fill_path(&capsule(cap.0, cap.1, cap.2, cap.3)?, FillRule::Winding, true, Transform::identity());
+    Some(mask)
+}
 
-    // A soft sheen across the top half, like light on smoked glass.
-    if let Some(shader) = LinearGradient::new(
-        Point::from_xy(0.0, 0.0),
-        Point::from_xy(0.0, h * 0.6),
-        vec![
-            GradientStop::new(0.0, color([255, 255, 255], 0.07 * fade)),
-            GradientStop::new(1.0, color([255, 255, 255], 0.0)),
-        ],
-        SpreadMode::Pad,
-        Transform::identity(),
-    ) {
-        let mut paint = Paint::default();
-        paint.shader = shader;
-        paint.anti_alias = true;
-        pix.fill_path(&body, &paint, FillRule::Winding, Transform::identity(), None);
+thread_local! {
+    /// The glass does not change while the pill is up, only the light inside
+    /// it. It is drawn once per size and copied every frame.
+    static GLASS_CACHE: RefCell<Option<((i32, i32, u32, Glass), Pixmap)>> = const { RefCell::new(None) };
+}
+
+fn glass_layer(width: i32, height: i32, scale: f32, glass: Glass) -> Option<Pixmap> {
+    let key = (width, height, scale.to_bits(), glass);
+    GLASS_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some((k, pix)) = cache.as_ref() {
+            if *k == key {
+                return Some(pix.clone());
+            }
+        }
+        let mut pix = Pixmap::new(width as u32, height as u32)?;
+        paint_glass(&mut pix, scale, glass);
+        *cache = Some((key, pix.clone()));
+        Some(pix)
+    })
+}
+
+/// The glass itself: shadow, tinted body, inner shade, sheen and rim.
+fn paint_glass(pix: &mut Pixmap, scale: f32, glass: Glass) {
+    let (fw, fh) = (pix.width(), pix.height());
+    let cap = capsule_rect(fw as i32, fh as i32, scale);
+    let (x, y, w, h) = cap;
+    let s = scale.max(0.5);
+    let id = Transform::identity();
+    let Some(body) = capsule(x, y, w, h) else { return };
+    let Some(inside) = capsule_mask(fw, fh, cap) else { return };
+
+    // 1. shadow-glass: a soft warm drop and a tight contact shadow, both cut
+    //    away under the glass so they never darken the tint.
+    if let Some(mut shadow) = Pixmap::new(fw, fh) {
+        for (dy, sigma, alpha) in [(3.0, 3.5, 0.30), (1.0, 1.0, 0.24)] {
+            let mut layer = Pixmap::new(fw, fh).unwrap_or_else(|| shadow.clone());
+            layer.fill_path(&body, &solid(SHADOW, alpha), FillRule::Winding, Transform::from_translate(0.0, dy * s), None);
+            box_blur(&mut layer, gauss_radius(sigma * s));
+            shadow.draw_pixmap(0, 0, layer.as_ref(), &PixmapPaint::default(), id, None);
+        }
+        let mut cut = Paint::default();
+        cut.set_color(Color::BLACK);
+        cut.anti_alias = true;
+        cut.blend_mode = BlendMode::DestinationOut;
+        shadow.fill_path(&body, &cut, FillRule::Winding, id, None);
+        pix.draw_pixmap(0, 0, shadow.as_ref(), &PixmapPaint::default(), id, None);
     }
 
-    // The 1px glass edge.
-    let inset = 0.5 * scale.max(1.0);
-    if let Some(edge) = capsule(inset, inset, w - 2.0 * inset, h - 2.0 * inset) {
-        let stroke = Stroke { width: scale.max(1.0), ..Stroke::default() };
-        pix.stroke_path(&edge, &solid([255, 255, 255], 0.14 * fade), &stroke, Transform::identity(), None);
+    // 2. Body: smoked glass, a touch lighter where the light falls on it.
+    let stops = match glass {
+        // Over the system blur. Dense enough that muted text holds AA on a
+        // white desktop (glass is 0.80 in the tokens; this averages to it).
+        Glass::Acrylic => vec![stop(0.0, [0x22, 0x1C, 0x26], 0.58), stop(1.0, GLASS, 0.74)],
+        Glass::Solid => vec![stop(0.0, [0x30, 0x2A, 0x36], 0.98), stop(1.0, [0x25, 0x20, 0x2A], 0.98)],
+    };
+    let fallback = if glass == Glass::Solid { solid(GLASS_SOLID, 0.98) } else { solid(GLASS, 0.80) };
+    let tint = linear((0.0, y), (0.0, y + h), stops).unwrap_or(fallback);
+    pix.fill_path(&body, &tint, FillRule::Winding, id, None);
+
+    // 3. Inner shade: the lower inside edge falls into shadow, so the glass
+    //    reads as a thick lens rather than a flat sticker.
+    if let (Some(mut shade), Some(ring)) = (Pixmap::new(fw, fh), capsule(x, y + 3.0 * s, w, h)) {
+        let stroke = Stroke { width: 8.0 * s, ..Stroke::default() };
+        shade.stroke_path(&ring, &solid([0, 0, 0], 0.30), &stroke, id, None);
+        box_blur(&mut shade, gauss_radius(3.0 * s));
+        pix.draw_pixmap(0, 0, shade.as_ref(), &PixmapPaint::default(), id, Some(&inside));
+    }
+
+    // 4. Sheen: a faint reflection across the top, inset from the rim.
+    if let (Some(band), Some(paint)) = (
+        capsule(x + 3.0 * s, y + 1.5 * s, w - 6.0 * s, h * 0.55),
+        linear((0.0, y), (0.0, y + h * 0.55), vec![stop(0.0, WHITE, 0.10), stop(1.0, WHITE, 0.0)]),
+    ) {
+        pix.fill_path(&band, &paint, FillRule::Winding, id, Some(&inside));
+    }
+
+    // 5. Rim. A hairline all round that is brightest on top (specular) with
+    //    a softer band of reflected light along the bottom, then a glint
+    //    where the light meets the top left shoulder.
+    let half = 0.5 * s;
+    if let Some(edge) = capsule(x + half, y + half, w - 2.0 * half, h - 2.0 * half) {
+        let stroke = Stroke { width: s, ..Stroke::default() };
+        if let Some(paint) = linear(
+            (0.0, y),
+            (0.0, y + h),
+            vec![
+                stop(0.0, WHITE, 0.42),
+                stop(0.22, WHITE, 0.14),
+                stop(0.55, WHITE, 0.06),
+                stop(1.0, WHITE, 0.18),
+            ],
+        ) {
+            pix.stroke_path(&edge, &paint, &stroke, id, None);
+        }
+        if let Some(paint) = ellipse(
+            (x + w * 0.28, y),
+            (w * 0.32, w * 0.32),
+            vec![stop(0.0, WHITE, 0.55), stop(1.0, WHITE, 0.0)],
+        ) {
+            pix.stroke_path(&edge, &paint, &stroke, id, None);
+        }
+    }
+
+    // 6. A dark hairline just outside, so the capsule holds its edge on white.
+    if let Some(outer) = capsule(x - half, y - half, w + 2.0 * half, h + 2.0 * half) {
+        let stroke = Stroke { width: s, ..Stroke::default() };
+        pix.stroke_path(&outer, &solid([10, 6, 12], 0.28), &stroke, id, None);
     }
 }
 
-fn paint_ribbon(pix: &mut Pixmap, scale: f32, phase: PillPhase, level: f32, time_ms: u32, fade: f32) {
-    let (w, h) = (pix.width() as f32, pix.height() as f32);
-    let words = matches!(phase, PillPhase::Listening { words: true, .. });
-    let left = CONTENT_LEFT * scale;
-    let ribbon_w = if words { RIBBON_COMPACT * scale } else { w - left - PAD * scale };
+/// Where the ribbon runs: (left, width) in device pixels.
+fn ribbon_span(cap: (f32, f32, f32, f32), scale: f32) -> (f32, f32) {
+    let left = cap.0 + PAD * scale;
+    (left, (cap.2 - 2.0 * PAD * scale).max(0.0))
+}
+
+/// Ease out: fast start, soft landing. `t` from 0 to 1.
+fn ease_out(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    1.0 - (1.0 - t).powi(3)
+}
+
+/// A path through `points` as one stroke with a soft additive glow under it.
+fn glow_stroke(pix: &mut Pixmap, path: &Path, rgb: [u8; 3], alpha: f32, width: f32, glow: f32) {
+    let id = Transform::identity();
+    let stroke = Stroke { width, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
+    if glow > 0.0 {
+        if let Some(mut layer) = Pixmap::new(pix.width(), pix.height()) {
+            layer.stroke_path(path, &solid(rgb, alpha), &stroke, id, None);
+            box_blur(&mut layer, gauss_radius(glow));
+            let paint = PixmapPaint { opacity: 0.7, blend_mode: BlendMode::Plus, ..PixmapPaint::default() };
+            pix.draw_pixmap(0, 0, layer.as_ref(), &paint, id, None);
+        }
+    }
+    pix.stroke_path(path, &solid(rgb, alpha), &stroke, id, None);
+}
+
+/// Transcribing: the ribbon has settled into a hairline, and a band of neon
+/// light travels along it. Nothing to read; it just shows work happening.
+#[allow(clippy::too_many_arguments)]
+fn paint_sweep(pix: &mut Pixmap, cap: (f32, f32, f32, f32), scale: f32, left: f32, span: f32, time_ms: u32) {
+    let (_, y, _, h) = cap;
+    let s = scale.max(0.5);
+    let cy = y + h / 2.0;
+    let id = Transform::identity();
+    let thick = 1.5 * s;
+    let Some(rect) = Rect::from_xywh(left, cy - thick / 2.0, span, thick) else { return };
+    let line = PathBuilder::from_rect(rect);
+    // The resting line, faded out at both ends.
+    if let Some(paint) = linear(
+        (left, 0.0),
+        (left + span, 0.0),
+        vec![stop(0.0, WHITE, 0.0), stop(0.2, WHITE, 0.20), stop(0.8, WHITE, 0.20), stop(1.0, WHITE, 0.0)],
+    ) {
+        pix.fill_path(&line, &paint, FillRule::Winding, id, None);
+    }
+    // The travelling light: one pass every 1.1 s, eased so it glides.
+    let phase = (time_ms % 1100) as f32 / 1100.0;
+    let eased = 0.5 - 0.5 * (std::f32::consts::PI * phase).cos();
+    let band = span * 0.42;
+    let cx = left - band / 2.0 + (span + band) * eased;
+    if let Some(mut layer) = Pixmap::new(pix.width(), pix.height()) {
+        if let Some(paint) = linear(
+            (cx - band / 2.0, 0.0),
+            (cx + band / 2.0, 0.0),
+            vec![stop(0.0, NEON[3], 0.0), stop(0.35, NEON[2], 1.0), stop(0.65, NEON[0], 1.0), stop(1.0, NEON[1], 0.0)],
+        ) {
+            layer.fill_path(&line, &paint, FillRule::Winding, id, None);
+        }
+        // Keep the travelling light inside the resting line's taper.
+        if let (Some(mut fade), Some(all)) = (
+            linear((left, 0.0), (left + span, 0.0), vec![stop(0.0, WHITE, 0.0), stop(0.2, WHITE, 1.0), stop(0.8, WHITE, 1.0), stop(1.0, WHITE, 0.0)]),
+            Rect::from_xywh(0.0, 0.0, pix.width() as f32, pix.height() as f32),
+        ) {
+            fade.blend_mode = BlendMode::DestinationIn;
+            layer.fill_rect(all, &fade, id, None);
+        }
+        let mut glow = layer.clone();
+        box_blur(&mut glow, gauss_radius(3.0 * s));
+        let add = |opacity: f32| PixmapPaint { opacity, blend_mode: BlendMode::Plus, ..PixmapPaint::default() };
+        pix.draw_pixmap(0, 0, glow.as_ref(), &add(1.0), id, None);
+        pix.draw_pixmap(0, 0, layer.as_ref(), &add(1.0), id, None);
+    }
+}
+
+/// Done: a check that springs in at the centre (green, or amber when the
+/// cleanup was skipped).
+fn paint_check(pix: &mut Pixmap, cap: (f32, f32, f32, f32), scale: f32, rgb: [u8; 3], time_ms: u32) {
+    let (x, y, w, h) = cap;
+    let s = scale.max(0.5);
+    let t = ease_out(time_ms as f32 / 240.0);
+    let size = 11.0 * s * (0.82 + 0.18 * t);
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    let mut pb = PathBuilder::new();
+    pb.move_to(cx - 0.50 * size, cy + 0.02 * size);
+    pb.line_to(cx - 0.14 * size, cy + 0.36 * size);
+    pb.line_to(cx + 0.50 * size, cy - 0.34 * size);
+    let Some(path) = pb.finish() else { return };
+    glow_stroke(pix, &path, rgb, t, 2.0 * s, 2.5 * s);
+}
+
+/// Held for Copy: the copy glyph, with a faint ember glow so it reads as
+/// something to press. The whole capsule is the button.
+fn paint_copy(pix: &mut Pixmap, cap: (f32, f32, f32, f32), scale: f32, time_ms: u32) {
+    let (x, y, w, h) = cap;
+    let s = scale.max(0.5);
+    let t = ease_out(time_ms as f32 / 240.0);
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    let id = Transform::identity();
+    if let Some(paint) = ellipse((cx, y + h), (w * 0.38, h * 0.7), vec![stop(0.0, EMBER, 0.30 * t), stop(1.0, EMBER, 0.0)]) {
+        if let (Some(rect), Some(inside)) = (Rect::from_xywh(x, y, w, h), capsule_mask(pix.width(), pix.height(), cap)) {
+            let mut paint = paint;
+            paint.blend_mode = BlendMode::Plus;
+            pix.fill_rect(rect, &paint, id, Some(&inside));
+        }
+    }
+    // Two sheets: the front one whole, the one behind only where it shows.
+    let k = 9.0 * s;
+    let r = 2.0 * s;
+    let d = 3.5 * s;
+    let gap = 1.6 * s;
+    let (fx, fy) = (cx - (k + d) / 2.0, cy - (k - d) / 2.0);
+    let (bx, by) = (fx + d, fy - d);
+    let stroke = Stroke { width: 1.5 * s, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
+    let mut pb = PathBuilder::new();
+    pb.move_to(bx, fy - gap);
+    pb.line_to(bx, by + r);
+    pb.quad_to(bx, by, bx + r, by);
+    pb.line_to(bx + k - r, by);
+    pb.quad_to(bx + k, by, bx + k, by + r);
+    pb.line_to(bx + k, by + k - r);
+    pb.quad_to(bx + k, by + k, bx + k - r, by + k);
+    pb.line_to(fx + k + gap, by + k);
+    if let Some(back) = pb.finish() {
+        pix.stroke_path(&back, &solid(ON_GLASS, 0.55 * t), &stroke, id, None);
+    }
+    if let Some(front) = rounded(fx, fy, k, k, r) {
+        pix.stroke_path(&front, &solid(ON_GLASS, t), &stroke, id, None);
+    }
+}
+
+/// Heard nothing: the ribbon lies flat and dim, then the pill leaves.
+fn paint_flat(pix: &mut Pixmap, cap: (f32, f32, f32, f32), scale: f32, time_ms: u32) {
+    let (x, y, w, h) = cap;
+    let s = scale.max(0.5);
+    let t = ease_out(time_ms as f32 / 300.0);
+    let half = (w / 2.0 - PAD * s) * (1.0 - 0.45 * t);
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    let mut pb = PathBuilder::new();
+    pb.move_to(cx - half, cy);
+    pb.line_to(cx + half, cy);
+    let Some(path) = pb.finish() else { return };
+    glow_stroke(pix, &path, ON_GLASS_MUTED, 0.45, 1.75 * s, 0.0);
+}
+
+/// A rounded rectangle.
+fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<Path> {
+    let r = r.min(w / 2.0).min(h / 2.0);
+    let k = 0.552_284_8 * r;
+    let mut pb = PathBuilder::new();
+    pb.move_to(x + r, y);
+    pb.line_to(x + w - r, y);
+    pb.cubic_to(x + w - r + k, y, x + w, y + r - k, x + w, y + r);
+    pb.line_to(x + w, y + h - r);
+    pb.cubic_to(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h);
+    pb.line_to(x + r, y + h);
+    pb.cubic_to(x + r - k, y + h, x, y + h - r + k, x, y + h - r);
+    pb.line_to(x, y + r);
+    pb.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
+    pb.close();
+    pb.finish()
+}
+
+/// You speak, the glass lights up: neon light pooled inside the glass under
+/// the ribbon, and the lower rim catching it. Both follow the voice.
+fn paint_light(pix: &mut Pixmap, cap: (f32, f32, f32, f32), scale: f32, left: f32, ribbon_w: f32, level: f32) {
+    let (x, y, w, h) = cap;
+    let s = scale.max(0.5);
+    let id = Transform::identity();
+    let Some(inside) = capsule_mask(pix.width(), pix.height(), cap) else { return };
+    let k = 0.16 + 0.42 * level;
+    let cy = y + h * 0.62;
+    for (dx, rgb, weight) in [(-0.28, NEON[3], 0.6), (0.0, NEON[2], 0.7), (0.28, NEON[0], 0.6)] {
+        let cx = left + ribbon_w * (0.5 + dx);
+        if let Some(mut paint) = ellipse(
+            (cx, cy),
+            (ribbon_w * 0.34, h * 0.5),
+            vec![stop(0.0, rgb, k * weight), stop(0.55, rgb, k * weight * 0.35), stop(1.0, rgb, 0.0)],
+        ) {
+            paint.blend_mode = BlendMode::Plus;
+            pix.fill_rect(Rect::from_xywh(x, y, w, h).unwrap_or(Rect::from_xywh(0.0, 0.0, 1.0, 1.0).unwrap()), &paint, id, Some(&inside));
+        }
+    }
+
+    let half = 0.5 * s;
+    let a = 0.10 + 0.40 * level;
+    if let (Some(edge), Some(mut paint)) = (
+        capsule(x + half, y + half, w - 2.0 * half, h - 2.0 * half),
+        linear(
+            (left - 0.1 * ribbon_w, 0.0),
+            (left + 1.1 * ribbon_w, 0.0),
+            vec![stop(0.0, NEON[3], 0.0), stop(0.3, NEON[2], a), stop(0.7, NEON[0], a), stop(1.0, NEON[1], 0.0)],
+        ),
+    ) {
+        paint.blend_mode = BlendMode::Plus;
+        let Some(mut lower) = Mask::new(pix.width(), pix.height()) else { return };
+        if let Some(rect) = Rect::from_xywh(x - s, y + h * 0.55, w + 2.0 * s, h * 0.45 + s) {
+            lower.fill_path(&PathBuilder::from_rect(rect), FillRule::Winding, true, id);
+        }
+        pix.stroke_path(&edge, &paint, &Stroke { width: s, ..Stroke::default() }, id, Some(&lower));
+    }
+}
+
+/// The voice ribbon: four neon strands with their bodies filled to the mirror,
+/// drawn additively, tapered at both ends, and bloomed.
+#[allow(clippy::too_many_arguments)]
+fn paint_ribbon(pix: &mut Pixmap, cap: (f32, f32, f32, f32), scale: f32, left: f32, ribbon_w: f32, level: f32, time_ms: u32) {
     if ribbon_w < 4.0 {
         return;
     }
-    let band = h * 0.62;
-    let top = (h - band) / 2.0;
-    let level = level.clamp(0.0, 1.0);
+    let (_, y, _, h) = cap;
+    let s = scale.max(0.5);
+    // The strands live on their own small layer, with room for the bloom.
+    let margin = (8.0 * s).ceil();
+    let lw = (ribbon_w + 2.0 * margin).ceil() as u32;
+    let lh = (h + 2.0 * margin).ceil() as u32;
+    let Some(mut layer) = Pixmap::new(lw, lh) else { return };
+    let ox = left - margin;
+    let oy = y - margin;
+    let band = h * 0.70;
+    let top = margin + (h - band) / 2.0;
     let t = time_ms as f32;
-    let narrow = ribbon_w < 120.0 * scale;
+    let samples = (ribbon_w / 1.5).ceil().max(16.0) as usize;
+    let id = Transform::identity();
 
-    // The strands are drawn on their own layer and added onto the glass,
-    // so where they cross they brighten instead of covering each other.
-    let Some(mut layer) = Pixmap::new(pix.width(), pix.height()) else { return };
-    let samples = (ribbon_w / 1.5).ceil().max(8.0) as usize;
-    for strand in 0..4 {
+    for strand in [3usize, 2, 0, 1] {
         let points: Vec<(f32, f32)> = (0..=samples)
             .map(|n| {
                 let u = n as f32 / samples as f32;
-                (left + u * ribbon_w, top + ribbon_offset(strand, u, t, level, band, narrow))
+                (margin + u * ribbon_w, top + strand_y(strand, u, t, level, band))
             })
             .collect();
         let rgb = NEON[strand];
 
-        // Soft fill from the strand to its mirror.
         let mut area = PathBuilder::new();
         area.move_to(points[0].0, points[0].1);
-        for &(x, y) in &points[1..] {
-            area.line_to(x, y);
+        for &(px, py) in &points[1..] {
+            area.line_to(px, py);
         }
-        for &(x, y) in points.iter().rev() {
-            area.line_to(x, top + band - (y - top));
+        for &(px, py) in points.iter().rev() {
+            area.line_to(px, top + band - (py - top));
         }
         area.close();
         if let Some(area) = area.finish() {
-            let mut paint = tapered(rgb, 0.20 * fade, left, ribbon_w);
+            let mut paint = solid(rgb, 0.10 + 0.06 * level);
             paint.blend_mode = BlendMode::Plus;
-            layer.fill_path(&area, &paint, FillRule::Winding, Transform::identity(), None);
+            layer.fill_path(&area, &paint, FillRule::Winding, id, None);
         }
 
-        // The strand: blur the 1.8 px stroke into a 10 px glow, then draw the stroke on top.
         let mut line = PathBuilder::new();
         line.move_to(points[0].0, points[0].1);
-        for &(x, y) in &points[1..] {
-            line.line_to(x, y);
+        for &(px, py) in &points[1..] {
+            line.line_to(px, py);
         }
-        let Some(line) = line.finish() else { continue };
-        let stroke = Stroke {
-            width: 1.8 * scale,
-            line_cap: LineCap::Round,
-            line_join: LineJoin::Round,
-            ..Stroke::default()
-        };
-        let Some(mut core) = Pixmap::new(pix.width(), pix.height()) else { continue };
-        core.stroke_path(&line, &tapered(rgb, fade, left, ribbon_w), &stroke, Transform::identity(), None);
-        let glow = blur(&core, 5.0 * scale);
-        let mut glow_paint = PixmapPaint { opacity: 0.9, blend_mode: BlendMode::Plus, ..PixmapPaint::default() };
-        layer.draw_pixmap(0, 0, glow.as_ref(), &glow_paint, Transform::identity(), None);
-        glow_paint.opacity = 1.0;
-        layer.draw_pixmap(0, 0, core.as_ref(), &glow_paint, Transform::identity(), None);
+        if let Some(line) = line.finish() {
+            let stroke = Stroke {
+                width: (1.35 + 0.35 * level) * s,
+                line_cap: LineCap::Round,
+                line_join: LineJoin::Round,
+                ..Stroke::default()
+            };
+            let mut paint = solid(rgb, 0.74);
+            paint.blend_mode = BlendMode::Plus;
+            layer.stroke_path(&line, &paint, &stroke, id, None);
+        }
     }
-    let paint = PixmapPaint { blend_mode: BlendMode::Plus, ..PixmapPaint::default() };
-    pix.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), None);
-}
 
-/// A paint that fades to nothing at both ends of the ribbon, where the
-/// strands meet, so they dissolve instead of stacking into a bright bar.
-fn tapered(rgb: [u8; 3], alpha: f32, left: f32, width: f32) -> Paint<'static> {
-    let stops = vec![
-        GradientStop::new(0.0, color(rgb, 0.0)),
-        GradientStop::new(0.22, color(rgb, alpha)),
-        GradientStop::new(0.78, color(rgb, alpha)),
-        GradientStop::new(1.0, color(rgb, 0.0)),
-    ];
-    match LinearGradient::new(
-        Point::from_xy(left, 0.0),
-        Point::from_xy(left + width, 0.0),
-        stops,
-        SpreadMode::Pad,
-        Transform::identity(),
+    // Taper: the strands dissolve into the glass at both ends.
+    if let (Some(mut paint), Some(rect)) = (
+        linear(
+            (margin, 0.0),
+            (margin + ribbon_w, 0.0),
+            vec![
+                stop(0.0, WHITE, 0.0),
+                stop(0.16, WHITE, 1.0),
+                stop(0.84, WHITE, 1.0),
+                stop(1.0, WHITE, 0.0),
+            ],
+        ),
+        Rect::from_xywh(0.0, 0.0, lw as f32, lh as f32),
     ) {
-        Some(shader) => {
-            let mut paint = Paint::default();
-            paint.shader = shader;
-            paint.anti_alias = true;
-            paint
-        }
-        None => solid(rgb, alpha),
+        paint.blend_mode = BlendMode::DestinationIn;
+        layer.fill_rect(rect, &paint, id, None);
     }
+
+    // Bloom under the strands, stronger as the voice gets louder.
+    let mut glow = layer.clone();
+    box_blur(&mut glow, gauss_radius(3.5 * s));
+    let at = Transform::from_translate(ox, oy);
+    let add = |opacity: f32| PixmapPaint { opacity, blend_mode: BlendMode::Plus, ..PixmapPaint::default() };
+    pix.draw_pixmap(0, 0, glow.as_ref(), &add(0.55 + 0.45 * level), at, None);
+    pix.draw_pixmap(0, 0, layer.as_ref(), &add(0.95), at, None);
 }
 
-/// Gaussian blur of a premultiplied pixmap. `sigma` is half the design's 10 px glow.
-fn blur(src: &Pixmap, sigma: f32) -> Pixmap {
-    let Some(mut out) = Pixmap::new(src.width(), src.height()) else {
-        return src.clone();
-    };
-    let w = src.width() as usize;
-    let h = src.height() as usize;
-    if w == 0 || h == 0 || sigma < 0.5 {
-        out.data_mut().copy_from_slice(src.data());
-        return out;
-    }
-    let radius = (sigma * 3.0).ceil() as i32;
-    let mut kernel = Vec::with_capacity((radius * 2 + 1) as usize);
-    let mut weight = 0.0f32;
-    for i in -radius..=radius {
-        let sample = (-(i * i) as f32 / (2.0 * sigma * sigma)).exp();
-        kernel.push(sample);
-        weight += sample;
-    }
-    for sample in &mut kernel {
-        *sample /= weight;
-    }
-    let src_px = src.data();
-    let mut horizontal = vec![0.0f32; w * h * 4];
-    for y in 0..h {
-        for x in 0..w {
-            let mut acc = [0.0f32; 4];
-            for (index, &sample) in kernel.iter().enumerate() {
-                let sx = (x as i32 + index as i32 - radius).clamp(0, w as i32 - 1) as usize;
-                let pixel = (y * w + sx) * 4;
-                for channel in 0..4 {
-                    acc[channel] += src_px[pixel + channel] as f32 * sample;
-                }
-            }
-            horizontal[(y * w + x) * 4..(y * w + x) * 4 + 4].copy_from_slice(&acc);
-        }
-    }
-    let dst = out.data_mut();
-    for y in 0..h {
-        for x in 0..w {
-            let mut acc = [0.0f32; 4];
-            for (index, &sample) in kernel.iter().enumerate() {
-                let sy = (y as i32 + index as i32 - radius).clamp(0, h as i32 - 1) as usize;
-                let pixel = (sy * w + x) * 4;
-                for channel in 0..4 {
-                    acc[channel] += horizontal[pixel + channel] * sample;
-                }
-            }
-            let pixel = (y * w + x) * 4;
-            for channel in 0..4 {
-                dst[pixel + channel] = acc[channel].round().clamp(0.0, 255.0) as u8;
-            }
-        }
-    }
-    out
+/// Strand `i` of the ribbon at position `u` (0 to 1), from the design spec:
+/// amplitude follows the voice, `sin(pi u)^2.4` pins both ends to the centre line.
+fn strand_y(i: usize, u: f32, t: f32, level: f32, band: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    let fi = i as f32;
+    let amp = band * 0.48 * (0.18 + level * 0.82) * (0.6 + 0.4 * (t * 0.0011 * (fi + 1.0) + 2.0 * fi).sin());
+    let envelope = (PI * u).sin().max(0.0).powf(2.4);
+    let speed = [1.0, 1.35, 1.7, 2.0][i % 4];
+    let wave = (TAU * u * (1.3 + 0.4 * fi) + t * TAU / 2600.0 * speed + 1.9 * fi).sin();
+    band / 2.0 + amp * envelope * wave
 }
 
-fn ribbon_offset(strand: usize, u: f32, t_ms: f32, level: f32, band: f32, narrow: bool) -> f32 {
-    let i = strand as f32;
-    let speeds = [1.0_f32, 1.35, 1.7, 2.0];
-    let freq = if narrow { 0.9 } else { 1.3 } + 0.4 * i;
-    let amp = band
-        * 0.48
-        * (0.18 + level * 0.82)
-        * (0.6 + 0.4 * (t_ms * 0.0011 * (i + 1.0) + 2.0 * i).sin());
-    let wave = (std::f32::consts::PI * u).sin().max(0.0).powf(2.4)
-        * (2.0 * std::f32::consts::PI * u * freq
-            + t_ms * 2.0 * std::f32::consts::PI / 2600.0 * speeds[strand]
-            + 1.9 * i)
-            .sin();
-    band / 2.0 + amp * wave
-}
-
-fn paint_baseline(pix: &mut Pixmap, scale: f32, portion: f32, fade: f32) {
-    let (w, h) = (pix.width() as f32, pix.height() as f32);
-    let left = CONTENT_LEFT * scale;
-    let right = w - PAD * scale;
-    let thick = 2.0 * scale;
-    let y = h - 9.0 * scale;
-    if let Some(track) = capsule(left, y, right - left, thick) {
-        pix.fill_path(&track, &solid([255, 255, 255], 0.14 * fade), FillRule::Winding, Transform::identity(), None);
-    }
-    let filled = (right - left) * portion.clamp(0.0, 1.0);
-    if filled > thick {
-        if let Some(bar) = capsule(left, y, filled, thick) {
-            pix.fill_path(&bar, &solid(EMBER, fade), FillRule::Winding, Transform::identity(), None);
-        }
-    }
-}
-
-/// The Copy button's box, in device pixels: (left, top, width, height).
+/// Where a click copies, in device pixels of the whole frame: the capsule.
 pub fn copy_box(width: i32, height: i32, scale: f32) -> (f32, f32, f32, f32) {
-    let bw = 72.0 * scale;
-    let bh = 30.0 * scale;
-    (width as f32 - 7.0 * scale - bw, (height as f32 - bh) / 2.0, bw, bh)
+    capsule_rect(width, height, scale)
 }
 
-fn paint_copy(pix: &mut Pixmap, scale: f32, fade: f32) {
-    let (x, y, w, h) = copy_box(pix.width() as i32, pix.height() as i32, scale);
-    if let Some(button) = capsule(x, y, w, h) {
-        pix.fill_path(&button, &solid(EMBER, fade), FillRule::Winding, Transform::identity(), None);
+/// Box radius whose three passes approximate a Gaussian of `sigma` pixels.
+fn gauss_radius(sigma: f32) -> usize {
+    // Three box passes of radius r have variance r (r + 1).
+    let r = (-1.0 + (1.0 + 4.0 * sigma * sigma).sqrt()) / 2.0;
+    r.round().max(0.0) as usize
+}
+
+/// Three-pass box blur over premultiplied RGBA: a close, cheap Gaussian.
+fn box_blur(pix: &mut Pixmap, radius: usize) {
+    if radius == 0 {
+        return;
+    }
+    let (w, h) = (pix.width() as usize, pix.height() as usize);
+    let data = pix.data_mut();
+    let mut tmp = vec![0u8; data.len()];
+    for _ in 0..3 {
+        blur_pass(data, &mut tmp, w, h, radius, true);
+        blur_pass(&tmp, data, w, h, radius, false);
     }
 }
 
-/// The J.O.T mark on its 32-unit grid: O head, J cradle, T stand.
-fn mark_path() -> Option<Path> {
-    let mut pb = PathBuilder::new();
-    // O: circle (15.4, 11) r 5.6
-    let (cx, cy, r) = (15.4_f32, 11.0_f32, 5.6_f32);
-    let k = 0.552_284_8 * r;
-    pb.move_to(cx + r, cy);
-    pb.cubic_to(cx + r, cy + k, cx + k, cy + r, cx, cy + r);
-    pb.cubic_to(cx - k, cy + r, cx - r, cy + k, cx - r, cy);
-    pb.cubic_to(cx - r, cy - k, cx - k, cy - r, cx, cy - r);
-    pb.cubic_to(cx + k, cy - r, cx + r, cy - k, cx + r, cy);
-    pb.close();
-    // J: M26 3.6 V13 a9.4 9.4 0 0 1 -18.23 3.21 (centre 16.6, 13; 0 to about 160 degrees)
-    pb.move_to(26.0, 3.6);
-    pb.line_to(26.0, 13.0);
-    let end = (3.21_f32).atan2(-8.83);
-    arc(&mut pb, (16.6, 13.0), 9.4, 0.0, end);
-    // T: M16.6 22.4 V28.4 M11 28.4 h11.2
-    pb.move_to(16.6, 22.4);
-    pb.line_to(16.6, 28.4);
-    pb.move_to(11.0, 28.4);
-    pb.line_to(22.2, 28.4);
-    pb.finish()
-}
-
-/// Append a circular arc as cubic segments of at most 90 degrees.
-fn arc(pb: &mut PathBuilder, c: (f32, f32), r: f32, a0: f32, a1: f32) {
-    let sweep = a1 - a0;
-    let parts = (sweep.abs() / std::f32::consts::FRAC_PI_2).ceil().max(1.0) as usize;
-    let step = sweep / parts as f32;
-    let k = 4.0 / 3.0 * (step / 4.0).tan();
-    let mut a = a0;
-    for _ in 0..parts {
-        let b = a + step;
-        let (sa, ca, sb, cb) = (a.sin(), a.cos(), b.sin(), b.cos());
-        pb.cubic_to(
-            c.0 + r * (ca - k * sa),
-            c.1 + r * (sa + k * ca),
-            c.0 + r * (cb + k * sb),
-            c.1 + r * (sb - k * cb),
-            c.0 + r * cb,
-            c.1 + r * sb,
-        );
-        a = b;
-    }
-}
-
-fn paint_mark(pix: &mut Pixmap, scale: f32, phase: PillPhase, fade: f32) {
-    let Some(path) = mark_path() else { return };
-    let size = MARK * scale;
-    let unit = size / 32.0;
-    let ox = PAD * scale;
-    let oy = (pix.height() as f32 - size) / 2.0;
-    let transform = Transform::from_row(unit, 0.0, 0.0, unit, ox, oy);
-    let stroke = Stroke {
-        width: 3.6,
-        line_cap: LineCap::Round,
-        line_join: LineJoin::Round,
-        ..Stroke::default()
-    };
-    let paint = match phase {
-        PillPhase::Listening { .. } => {
-            let stops = NEON
-                .iter()
-                .enumerate()
-                .map(|(i, rgb)| GradientStop::new(i as f32 / 3.0, color(*rgb, fade)))
-                .collect();
-            match LinearGradient::new(
-                Point::from_xy(0.0, 32.0),
-                Point::from_xy(32.0, 0.0),
-                stops,
-                SpreadMode::Pad,
-                Transform::identity(),
-            ) {
-                Some(shader) => {
-                    let mut paint = Paint::default();
-                    paint.shader = shader;
-                    paint.anti_alias = true;
-                    paint
+fn blur_pass(src: &[u8], dst: &mut [u8], w: usize, h: usize, r: usize, horizontal: bool) {
+    let (lines, len, line_step, step) = if horizontal { (h, w, w * 4, 4) } else { (w, h, 4, w * 4) };
+    let div = (2 * r + 1) as u32;
+    for line in 0..lines {
+        let base = line * line_step;
+        for c in 0..4 {
+            let at = |i: usize| base + i * step + c;
+            let mut sum: u32 = (0..=r.min(len - 1)).map(|k| src[at(k)] as u32).sum();
+            for i in 0..len {
+                dst[at(i)] = ((sum + div / 2) / div) as u8;
+                if i + r + 1 < len {
+                    sum += src[at(i + r + 1)] as u32;
                 }
-                None => solid(EMBER, fade),
+                if i >= r {
+                    sum -= src[at(i - r)] as u32;
+                }
             }
         }
-        PillPhase::HeardNothing => solid(ON_GLASS_MUTED, fade),
-        _ => solid(ON_GLASS, fade),
-    };
-    pix.stroke_path(&path, &paint, &stroke, transform, None);
+    }
 }
 
 fn to_straight_bgra(pix: &Pixmap) -> Vec<u8> {
@@ -458,58 +695,137 @@ fn to_straight_bgra(pix: &Pixmap) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    const LISTEN: PillPhase = PillPhase::Listening { words: false, long: false };
+
+    fn frame(phase: PillPhase, level: f32, time_ms: u32, glass: Glass) -> (Vec<u8>, i32, i32) {
+        let (w, h) = frame_size(phase, 1.0);
+        (render_glass(phase, level, time_ms, w, h, 1.0, 1.0, glass), w, h)
+    }
+
     #[test]
     fn silence_is_a_calm_level() {
         assert_eq!(voice_level(0), 0.0);
-        assert_eq!(voice_level(200), 200.0 / 14_000.0);
+        assert!(voice_level(1_500) > voice_level(200));
     }
 
     #[test]
     fn a_loud_voice_fills_the_level() {
-        assert_eq!(voice_level(14_000), 1.0);
+        assert_eq!(voice_level(6_000), 1.0);
         assert_eq!(voice_level(i16::MAX), 1.0);
     }
 
     #[test]
-    fn widths_follow_the_glass_pill() {
-        assert_eq!(pill_width(PillPhase::Listening { words: false, long: false }), 200);
-        assert_eq!(pill_width(PillPhase::Listening { words: true, long: false }), 400);
-        assert_eq!(pill_width(PillPhase::Listening { words: true, long: true }), 440);
-        assert_eq!(pill_width(PillPhase::Transcribing), 200);
-        assert_eq!(pill_width(PillPhase::Inserted { skipped: true }), 420);
-        assert_eq!(pill_width(PillPhase::Holding), 440);
-        assert_eq!(pill_width(PillPhase::Copied), 240);
-        assert_eq!(pill_width(PillPhase::HeardNothing), 220);
-        assert_eq!(PILL_HEIGHT, 44);
+    fn the_still_frame_shows_every_glyph() {
+        // With animations off only this frame is drawn, so it must not be
+        // the blank start of an ease-in.
+        for phase in [PillPhase::Inserted { skipped: false }, PillPhase::Copied, PillPhase::Holding] {
+            let (still, ..) = frame(phase, 0.5, STILL_MS, Glass::Solid);
+            let brightest = still.chunks_exact(4).filter(|px| px[3] > 200).map(|px| px[1]).max();
+            assert!(brightest > Some(180), "{phase:?} is blank: {brightest:?}");
+        }
+    }
+
+    #[test]
+    fn one_small_pill_in_every_state() {
+        for phase in [
+            LISTEN,
+            PillPhase::Listening { words: true, long: true },
+            PillPhase::Transcribing,
+            PillPhase::Inserted { skipped: true },
+            PillPhase::Holding,
+            PillPhase::Copied,
+            PillPhase::HeardNothing,
+        ] {
+            assert_eq!(pill_width(phase), 96);
+        }
+        assert_eq!(PILL_HEIGHT, 28);
+        assert_eq!(frame_size(PillPhase::Transcribing, 2.0), (192 + 56, 56 + 56));
     }
 
     #[test]
     fn the_capsule_is_clear_at_the_corner_and_glass_in_the_middle() {
-        let buf = render(PillPhase::Transcribing, 0.0, 0, 200, 44, 1.0, 1.0);
-        assert_eq!(buf[3], 0);
-        let mid = ((22 * 200) + 100) * 4;
-        assert!(buf[mid + 3] > 180, "middle alpha {}", buf[mid + 3]);
-        assert!(buf[mid] < 90 && buf[mid + 2] < 90);
+        for glass in [Glass::Solid, Glass::Acrylic] {
+            let (buf, w, h) = frame(PillPhase::Transcribing, 0.0, 0, glass);
+            assert_eq!(buf[3], 0);
+            // Off the centre line, where glyphs and the ribbon live.
+            let mid = (((halo(1.0) + 6) * w) + w / 2) as usize * 4;
+            let _ = h;
+            assert!(buf[mid + 3] > 150, "middle alpha {}", buf[mid + 3]);
+            assert!(buf[mid] < 90 && buf[mid + 2] < 90);
+        }
+    }
+
+    #[test]
+    fn the_shadow_fades_out_before_the_window_edge() {
+        let (buf, w, h) = frame(PillPhase::Holding, 0.0, 0, Glass::Acrylic);
+        let edge = |x: i32, y: i32| buf[((y * w + x) * 4 + 3) as usize];
+        for x in 0..w {
+            assert!(edge(x, 0) <= 2 && edge(x, h - 1) <= 2, "edge alpha at x {x}");
+        }
+        for y in 0..h {
+            assert!(edge(0, y) <= 2 && edge(w - 1, y) <= 2, "edge alpha at y {y}");
+        }
+        // But there is a shadow under the glass.
+        let below = edge(w / 2, h - halo(1.0) + 4);
+        assert!(below > 12, "shadow alpha {below}");
+    }
+
+    #[test]
+    fn acrylic_lets_the_blur_through_and_solid_does_not() {
+        let (acrylic, w, h) = frame(PillPhase::Transcribing, 0.0, 0, Glass::Acrylic);
+        let (solid, ..) = frame(PillPhase::Transcribing, 0.0, 0, Glass::Solid);
+        let _ = h;
+        let mid = (((halo(1.0) + 6) * w) + w / 2) as usize * 4 + 3;
+        assert!(acrylic[mid] < solid[mid], "acrylic {} solid {}", acrylic[mid], solid[mid]);
+        assert!(solid[mid] >= 245);
     }
 
     #[test]
     fn silence_still_draws_a_ribbon() {
-        let quiet = render(
-            PillPhase::Listening { words: false, long: false },
-            0.0,
-            800,
-            200,
-            44,
-            1.0,
-            1.0,
-        );
-        let plain = render(PillPhase::Transcribing, 0.0, 0, 200, 44, 1.0, 1.0);
+        let (quiet, ..) = frame(LISTEN, 0.0, 800, Glass::Solid);
+        let (plain, ..) = frame(PillPhase::Transcribing, 0.0, 0, Glass::Solid);
         let hotter = quiet
             .chunks(4)
             .zip(plain.chunks(4))
             .filter(|(live, rest)| live[2] > rest[2].saturating_add(24))
             .count();
         assert!(hotter > 10, "ribbon pixels {hotter}");
+    }
+
+    #[test]
+    fn a_loud_voice_opens_the_wave() {
+        let span = |level: f32| {
+            let (buf, w, _) = frame(LISTEN, level, 900, Glass::Solid);
+            let m = halo(1.0);
+            let mut min_y = i32::MAX;
+            let mut max_y = 0;
+            for y in m..m + PILL_HEIGHT {
+                for x in m + 24..m + 72 {
+                    let pixel = ((y * w + x) * 4) as usize;
+                    if buf[pixel + 2] > 150 {
+                        min_y = min_y.min(y);
+                        max_y = max_y.max(y);
+                    }
+                }
+            }
+            max_y - min_y
+        };
+        assert!(span(1.0) > span(0.0) + 6, "quiet {} loud {}", span(0.0), span(1.0));
+    }
+
+    #[test]
+    fn the_copy_button_sits_inside_the_glass() {
+        let (w, h) = frame_size(PillPhase::Holding, 1.5);
+        let (cx, cy, cw, ch) = capsule_rect(w, h, 1.5);
+        let (bx, by, bw, bh) = copy_box(w, h, 1.5);
+        assert!(bx >= cx && by >= cy && bx + bw <= cx + cw && by + bh <= cy + ch);
+    }
+
+    #[test]
+    fn fading_out_clears_the_frame() {
+        let (w, h) = frame_size(LISTEN, 1.0);
+        let gone = render_glass(LISTEN, 0.8, 500, w, h, 1.0, 0.0, Glass::Acrylic);
+        assert!(gone.chunks(4).all(|px| px[3] == 0));
     }
 
     /// Writes every pill frame to PNG for a visual check:
@@ -519,18 +835,17 @@ mod tests {
     fn preview() {
         let Ok(dir) = std::env::var("JOT_PILL_PREVIEW") else { return };
         let frames = [
-            ("listening", PillPhase::Listening { words: false, long: false }, 0.55),
-            ("listening-quiet", PillPhase::Listening { words: false, long: false }, 0.0),
-            ("listening-words", PillPhase::Listening { words: true, long: false }, 0.7),
+            ("listening", LISTEN, 0.55),
+            ("listening-quiet", LISTEN, 0.0),
             ("transcribing", PillPhase::Transcribing, 0.0),
+            ("inserted", PillPhase::Inserted { skipped: false }, 0.0),
             ("holding", PillPhase::Holding, 0.0),
             ("heard-nothing", PillPhase::HeardNothing, 0.0),
         ];
         for scale in [1.0_f32, 2.0] {
             for (name, phase, level) in frames {
-                let w = (pill_width(phase) as f32 * scale) as i32;
-                let h = (PILL_HEIGHT as f32 * scale) as i32;
-                let bgra = render(phase, level, 1800, w, h, scale, 1.0);
+                let (w, h) = frame_size(phase, scale);
+                let bgra = render_glass(phase, level, 1800, w, h, scale, 1.0, Glass::Acrylic);
                 let mut pix = tiny_skia::Pixmap::new(w as u32, h as u32).unwrap();
                 for (dst, src) in pix.pixels_mut().iter_mut().zip(bgra.chunks_exact(4)) {
                     *dst = tiny_skia::ColorU8::from_rgba(src[2], src[1], src[0], src[3]).premultiply();

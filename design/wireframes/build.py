@@ -277,6 +277,33 @@ def pill(s, x, y, kind, words="", h=44, w=None):
     return w
 
 
+def compact(s, x, y, kind):
+    """The Windows dictation pill: 96 x 28, no words, one glyph or the ribbon."""
+    w, h = 96, 28
+    s.add('<g filter="url(#lift)">')
+    s.rect(x, y, w, h, GLASS, h / 2, "#FFFFFF", 1, 'fill-opacity="0.92" stroke-opacity="0.14"')
+    s.add("</g>")
+    cx, cy = x + w / 2, y + h / 2
+
+    def stroke(d, color, width, opacity=1):
+        s.add(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{width}" stroke-opacity="{opacity}" '
+              'stroke-linecap="round" stroke-linejoin="round"/>')
+
+    if kind == "listen":
+        ribbon(s, x + 12, cy - 10, 72, 20)
+    elif kind == "transcribing":
+        stroke(f"M{x + 16} {cy}h64", "#FFFFFF", 1.5, 0.2)
+        stroke(f"M{cx - 12} {cy}h12", C["neon-3"], 1.5)
+        stroke(f"M{cx} {cy}h12", C["neon-1"], 1.5)
+    elif kind in ("ok", "skipped"):
+        stroke(f"M{cx - 5.5} {cy + 0.2}l4 3.8 7-7.7", C["ok-glass" if kind == "ok" else "warn-glass"], 2)
+    elif kind == "held":
+        stroke(f"M{cx - 2.7} {cy - 4.4}v-0.1a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2", C["on-glass"], 1.5, 0.55)
+        s.rect(cx - 6.2, cy - 2.8, 9, 9, "none", 2, C["on-glass"], 1.5)
+    elif kind == "nothing":
+        stroke(f"M{cx - 20} {cy}h40", C["on-glass-muted"], 1.75, 0.45)
+
+
 # ---- frames ------------------------------------------------------------------
 def phone(s, x, y, title, caption, w=300, h=640):
     s.text(x, y - 64, title, 15, 600, C["ink"])
@@ -386,8 +413,8 @@ def fold(s, x, y, w, label):
 
 # ================================================================================
 def sheet_dictation_windows():
-    s = Sheet(1600, 1700, "Dictation on Windows: the pill",
-              "Hold F8, speak, release. Every state the spec names, at 1:1. Synthetic text.")
+    s = Sheet(1600, 1300, "Dictation on Windows: the pill",
+              "Hold F8, speak, release. Every state the app draws, at 1:1.")
     # context: a desktop at half scale
     X, Y = 64, 150
     s.rect(X, Y, 720, 405, "#D9DEE8", 10)
@@ -400,7 +427,7 @@ def sheet_dictation_windows():
     s.text(172, 462, "Hi team, the Windows build is ready for", 26)
     s.line(650, 440, 650, 472, C["accent-ink"], 2)
     s.rect(0, 770, 1440, 40, "#C9CED9")
-    pill(s, 720 - 170, 770 - 24 - 40, "listen", "the Windows build is ready for review on Friday")
+    compact(s, 720 - 48, 770 - 24 - 28, "listen")
     s.add("</g>")
     s.line(X + 464, Y + 372, X + 464, Y + 385, C["accent-ink"], 1)
     s.text(X + 470, Y + 377, "24 px above the taskbar", 11, 400, C["ink"])
@@ -412,46 +439,31 @@ def sheet_dictation_windows():
            "On key-down, before any audio arrives: the glass appears and the ribbon starts moving at once. A second press while a take is running cancels "
            "that take and starts a new one; the new pill replaces the old one in place.", 640)
     s.note(nx, Y + 230, "How it reads",
-           "Mark lit with the neon and the ribbon moving = microphone live. Words beside the ribbon = being taken down. The baseline "
-           "under Transcribing shows progress. Narrator reads each state change from a polite live region.", 640)
-    s.note(nx, Y + 340, "Width",
-           "Only as wide as its content: 200 while listening with no words, up to 440. Width changes take 200 ms ease-out and start from the current width.", 640)
+           "Ribbon moving = microphone live. Light gliding along a line = working. Check = typed. Copy icon = click to copy. "
+           "There are no words on the pill, so Narrator must announce each state (not built yet).", 640)
+    s.note(nx, Y + 340, "Size",
+           "96 x 28 in every state. It never grows, so it never covers more of the app underneath.", 640)
 
     rows = [
-        ("Listening", "F8 down, no words yet", "listen-empty", "",
-         "The ribbon fills the pill as soon as the key is down. Its height follows the mic level; silence settles it to a calm line."),
-        ("Listening, words", "Partials arriving", "listen", "send the deck to Priya by Friday",
-         "The ribbon compresses to 88 px and the newest words enter on the right, pushing older ones into the fade. Never wraps."),
-        ("Long take", "After 20 s", "listen-long", "and the Windows numbers from the last two weeks",
-         "Elapsed time appears at 20 s, in tabular numerals, so a long take shows it is still being heard."),
-        ("Transcribing", "F8 up", "transcribing", "",
-         "The ribbon flattens (300 ms) and the mark goes back to its resting ink: the mic is off. The baseline fills to 45%."),
-        ("Cleaning up", "Only if cleanup is on", "cleaning", "",
-         "Fills to 84%. Says where it runs on hover: 'On this PC' or the provider name."),
-        ("Inserted", "Text typed into the field", "inserted", "…send the deck to Priya by Friday.",
-         "Stamp plus the tail of what was typed, so a wrong word can be caught without looking away. Leaves after 1.4 s."),
-        ("Inserted, cleanup skipped", "Cleanup failed or timed out", "skipped", "",
-         "The resolved transcript was typed. The note says why cleanup didn't run."),
-        ("Held for Copy", "Field changed, secure, or unverifiable", "held", "send the deck to Priya by Friday.",
-         "Nothing was typed. The text waits here with Copy and stays until copied, dismissed (Esc) or replaced by a new take. History waits for the copy."),
-        ("Copied", "Copy pressed", "copied", "", "Now it is written to history. Leaves after 1.4 s."),
-        ("Heard nothing", "Empty transcript", "nothing", "",
-         "Not an error. Muted mark, no sound, nothing inserted or stored. Leaves after 2.4 s."),
-        ("Microphone off", "Permission denied", "mic-off", "",
-         "Nothing recorded. 'Open settings' opens Privacy & security > Microphone. Stays 6 s, or while hovered."),
-        ("Model missing", "No verified speech model", "model", "",
-         "A take can't start. 'Download' opens the first-launch download window."),
+        ("Listening", "F8 down", "listen", "The ribbon is moving as soon as the key is down. Its height follows the voice; silence settles it to a calm, low wave."),
+        ("Transcribing", "F8 up, and while cleaning up", "transcribing", "The ribbon becomes a thin line with a band of neon light gliding along it every 1.1 s."),
+        ("Inserted", "Text typed into the field", "ok", "A green check. Leaves after 1.4 s."),
+        ("Inserted, cleanup skipped", "Cleanup failed or timed out", "skipped", "The same check in amber. The resolved transcript was typed."),
+        ("Held for Copy", "Field changed, secure, or unverifiable", "held",
+         "Nothing was typed. Click anywhere on the pill or press Ctrl+C to copy. Stays until copied, dismissed (Esc) or replaced by a new take. History waits for the copy."),
+        ("Copied", "Pill clicked, or Ctrl+C", "ok", "Now it is written to history. Leaves after 1.4 s."),
+        ("Heard nothing", "Empty transcript", "nothing", "Not an error. The line lies flat and dim; nothing inserted or stored. Leaves after 2.4 s."),
     ]
     y0 = 640
     s.text(64, y0 - 24, "State", 13, 600, C["ink-muted"])
     s.text(400, y0 - 24, "Pill (1:1)", 13, 600, C["ink-muted"])
     s.text(900, y0 - 24, "Behaviour", 13, 600, C["ink-muted"])
-    for i, (name, trig, kind, words, body) in enumerate(rows):
+    for i, (name, trig, kind, body) in enumerate(rows):
         yy = y0 + i * 86
         s.line(64, yy - 8, 1536, yy - 8, C["rule"])
         s.text(64, yy + 22, name, 15, 600)
         s.text(64, yy + 42, trig, 13, 400, C["ink-muted"])
-        pill(s, 400, yy + 8, kind, words)
+        compact(s, 400, yy + 16, kind)
         s.para(900, yy + 22, body, 620, 13)
     return s
 

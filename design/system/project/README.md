@@ -11,7 +11,7 @@ Every token, the mark and every wireframe are built from one source: `design/tok
 ## Principles
 
 1. **The surface answers on press.** The glass pill is on screen at key-down, before any audio arrives, with no entrance animation, and the ribbon is already moving. The user knows they are heard before any text exists.
-2. **Small and out of the way.** The pill is a receipt, not a banner: 44 px tall, 200 to 440 px wide, bottom-centre. It never takes focus, never follows the caret, never covers the insertion point.
+2. **Small and out of the way.** The pill is a receipt, not a banner: on Windows 96 x 28 px in every state, bottom-centre. It never takes focus, never follows the caret, never covers the insertion point.
 3. **Privacy is shown, not claimed.** Wherever data could leave the device, the screen says what leaves and where, at the moment of choice. "Sends the transcript text to the provider you choose. Never audio."
 4. **Never lose words.** If text can't be typed, it waits on the pill with Copy. Nothing is stored that wasn't delivered. A cancelled or empty take leaves no trace.
 5. **Neon is for the voice.** Glow and colour belong to the moment of speaking. Everything you read or tap stays calm and high-contrast.
@@ -67,7 +67,7 @@ Files: `jot-mark.svg`, `jot-mark-light.svg`, `jot-mark-live.svg`, `jot-wordmark.
 
 Rules:
 - **One accent in the UI.** Ember is the only accent outside the ribbon. No gradients on buttons, cards or backgrounds.
-- **Neon only while you speak.** The ribbon and the live mark are the one place the full spectrum appears, and they only appear while the mic is capturing. A screenshot of the Library contains no neon at all.
+- **Neon only while you speak.** The ribbon and the live mark are the one place the full spectrum appears, and they only appear while the mic is capturing. One exception: the light that travels along the line while the Windows pill transcribes. A screenshot of the Library contains no neon at all.
 - **The glow means live.** The only glow in the system is `shadow-live` on the Android button while the mic is capturing.
 - **Errors are not ember.** `danger` is deeper and redder; it always comes with words, and on the pill the mark turns `danger-glass` too.
 
@@ -109,12 +109,12 @@ Motion explains state. The rules, in order:
 
 1. **The pill appears with no animation** (`dur-appear` 0 ms). It is opened from the keyboard dozens of times a day; any entrance would feel like lag. The ribbon is already moving in the first frame.
 2. **It leaves fast:** opacity only, 150 ms, `ease-exit`. Exits are always faster than anything that enters.
-3. **State changes morph, they don't swap.** Width, content and the ribbon's width transition over 200 ms with `ease-out` (`cubic-bezier(0.23, 1, 0.32, 1)`), retargeting from the current value.
+3. **State changes morph, they don't swap.** The Windows pill never changes size; its glyphs ease in over 240 ms. On the wider pills, width, content and the ribbon's width transition over 200 ms with `ease-out` (`cubic-bezier(0.23, 1, 0.32, 1)`), retargeting from the current value.
 4. **The ribbon is the one constant motion.** It follows the voice; see below.
-5. **On release the ribbon flattens** to a line in 300 ms (`dur-collapse`) before Transcribing takes its place, so the end of listening is visible.
+5. **On release the ribbon gives way to a thin line**, so the end of listening is visible. On Android it flattens over 300 ms (`dur-collapse`).
 6. **Press feedback:** the Android button and pill buttons scale to 0.97 on press (140 ms). The Android pill grows out of the button from scale 0.9, origin at the button (220 ms), never from 0.
 7. **Gestures use springs.** Dragging the Android button and releasing it snaps it to the nearest edge with a spring that keeps the fling's velocity (damping ratio 0.85, medium-low stiffness).
-8. **Reduced motion** (Windows "Animation effects" off, Android "Remove animations"): the ribbon is drawn once as a still frame at a fixed level and does not move; width changes are instant; the Android pill fades instead of growing. Colour changes stay, because they carry meaning.
+8. **Reduced motion** (Windows "Animation effects" off, Android "Remove animations"): the ribbon is drawn once as a still frame at a fixed level and does not move; glyphs appear fully drawn; width changes are instant; the Android pill fades instead of growing. Colour changes stay, because they carry meaning.
 
 ### The ribbon
 
@@ -128,8 +128,8 @@ y_i(u) = H/2 + amp_i × sin(πu)^2.4 × sin(2πu × (1.3 + 0.4i) + t × 2π/2600
 - `level` is the mic RMS mapped to 0 to 1 and smoothed with a ~90 ms time constant (`dur-level`). Silence leaves a calm, low ribbon, never a dead flat line, so a quiet speaker still sees they are heard.
 - `sin(πu)^2.4` pins both ends to the centre line, so the ribbon reads as one shape that swells in the middle.
 - Each strand is stroked at 1.8 px with a 10 px glow in its own colour, and filled to its mirror at 20% opacity.
-- With no words the ribbon fills the pill (200 px wide). When partial words arrive it compresses to 88 px (`ribbon-compact`) on the left and the words take the rest.
-- Implement with Win2D (`CanvasControl` with `CanvasComposite.Add`) on Windows and a Compose `Canvas` with `BlendMode.Plus` on Android, redrawn per frame only while listening.
+- On Windows the ribbon always fills the pill, inset 12 px at each end. On Android, when partial words arrive it compresses to 88 px (`ribbon-compact`) on the left and the words take the rest.
+- Drawn with tiny-skia on Windows (`shells/windows/src/pill.rs`, with a thinner stroke and tighter glow for the small size) and a Compose `Canvas` with `BlendMode.Plus` on Android, redrawn per frame only while listening.
 
 Platform mapping:
 
@@ -143,37 +143,29 @@ Platform mapping:
 
 ## The pill
 
-The dictation surface. Same anatomy on every platform.
+The dictation surface. On Windows it is one 96 x 28 capsule with no words, no mark and no buttons. The state is told by motion and one glyph in the centre, and the pill never changes size.
 
-```
- ( [mark]  ≈≈≈ ribbon ≈≈≈   ...newest words      0:24  [Copy] )
-     │                                              │      │
-     │                                              │      └ action (Copy, Open settings, Download)
-     │                                              └ elapsed time after 20 s (numeric)
-     └ the mark: neon = mic live · on-glass = working · muted = heard nothing · danger-glass = error · warn-glass = warning
- baseline under Transcribing and Cleaning up: fills ember as progress
-```
+| State | Trigger | Shows | Leaves |
+| --- | --- | --- | --- |
+| Listening | Key down | The neon ribbon, following the voice | On release |
+| Transcribing (and cleaning up) | Release | A thin line with a band of neon light gliding along it every 1.1 s | Next state |
+| Inserted | Text typed | Check in `ok-glass` | After 1.4 s |
+| Inserted, cleanup skipped | Cleanup failed or timed out | Check in `warn-glass` | After 1.4 s |
+| Held for Copy | Field changed, secure or unverifiable | Copy icon over a faint ember glow. The whole capsule is the button | Stays until Copy, Esc, or a new take |
+| Copied | Pill clicked, or Ctrl+C | Check in `ok-glass`. History is written now | After 1.4 s |
+| Heard nothing | Empty transcript | The line lies flat and dim. Not an error | After 2.4 s |
 
-| State | Trigger | Width | Shows | Leaves |
-| --- | --- | --- | --- | --- |
-| Listening | Key down / button pressed | 200 | Live mark, ribbon filling the pill | On release |
-| Listening, words | Partials arrive | up to 440 | Ribbon compressed to 88; newest words enter right, head-truncated into a fade | On release |
-| Long take | After 20 s | 440 | Adds elapsed time (numeric) | On release |
-| Transcribing | Release | 200 | Ribbon flattens, mark rests, "Transcribing", baseline to 45% | Next state |
-| Cleaning up | Cleanup is on | 210 | "Cleaning up", baseline to 84% | Next state |
-| Inserted | Text typed | ≤ 420 | INSERTED stamp + tail of the text | After 1.4 s |
-| Inserted, cleanup skipped | Cleanup failed or timed out | 420 | INSERTED + "Cleanup skipped, timed out" in `warn-glass` | After 1.4 s |
-| Held for Copy | Field changed, secure or unverifiable | 440 | HELD + text + ember Copy | Stays until Copy, Esc, or a new take |
-| Copied | Copy pressed | 240 | COPIED stamp. History is written now | After 1.4 s |
-| Heard nothing | Empty transcript | 220 | Muted mark, "Heard nothing". Not an error | After 2.4 s |
-| Microphone off | Permission denied | 410 | Danger mark + "Open settings" | 6 s, longer while hovered or focused |
-| Model missing | No verified model | 380 | Warn mark + "Download" | 6 s |
+Only a held pill takes clicks. In every other state clicks fall through to the app underneath.
 
-A second press during a take cancels it; the new Listening pill replaces the old one in place, and the cancelled take is not stored. Held text stays until Copy, Esc or a new take; held text that was never copied is not stored either, so the pill says "Copy" plainly and waits.
+**Not built yet on Windows:** Microphone off and Model missing. They ask the user to do something, so they need words and an action, on a wider 44 px pill.
+
+**Android** keeps the 52 dp touch pill with the ribbon, the newest words and worded states, because it sits beside the thumb rather than under the text being read.
+
+A second press during a take cancels it; the new Listening pill replaces the old one in place, and the cancelled take is not stored. Held text stays until Copy, Esc or a new take; held text that was never copied is not stored either, so the pill shows the copy icon and waits.
 
 **Placement.** Windows: bottom-centre of the monitor with the focused window, 24 px above the taskbar. Android: grows out of the floating button, to its left.
 
-**Screen readers.** Each state change is announced politely (errors assertively): "Listening", "Transcribing", "Inserted", "Couldn't type here. Text is ready to copy", "Heard nothing", "Microphone is off for J.O.T". The ribbon is decorative and hidden from assistive tech. WinUI: `AutomationProperties.LiveSetting`. Android: an accessibility live region on the overlay. The Android button must be important for accessibility, labelled "J.O.T dictation, hold to talk" (the current prototype hides it from TalkBack; that changes with this system).
+**Screen readers.** With no words on the Windows pill, announcements are the only way some people can tell the states apart. They are required and not built yet. Each state change is announced politely (errors assertively): "Listening", "Transcribing", "Inserted", "Couldn't type here. Text is ready to copy", "Heard nothing", "Microphone is off for J.O.T". The ribbon is decorative and hidden from assistive tech. WinUI: `AutomationProperties.LiveSetting`. Android: an accessibility live region on the overlay. The Android button must be important for accessibility, labelled "J.O.T dictation, hold to talk" (the current prototype hides it from TalkBack; that changes with this system).
 
 ## The Android floating button
 
