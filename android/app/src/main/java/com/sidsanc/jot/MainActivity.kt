@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
                         Text(
                             "Allow the microphone, then turn on the J.O.T accessibility service. " +
                                 "The button appears when you tap a text field, like the keyboard, " +
-                                "and goes away when you leave that field. Hold it, speak, and release.",
+                                "and goes away when you leave that field. Tap it to start, tap it again to stop. Drag it to move it.",
                         )
                         Button(onClick = { openAccessibilitySettings() }) {
                             Text("Open accessibility settings")

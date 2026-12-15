@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -79,12 +78,6 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
     }
 
     override fun onHoldEnd() {
-        if (dragging) {
-            suppressResult = true
-            recognizer?.cancel()
-            if (surface == TakeSurface.Listening) show(TakeSurface.Idle, "")
-            return
-        }
         stopListening()
     }
 
@@ -153,9 +146,6 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            layout.setBlurBehindRadius((28 * resources.displayMetrics.density).toInt())
-        }
         place(layout)
         manager.addView(view, layout)
         overlay = view
