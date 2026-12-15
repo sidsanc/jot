@@ -6,7 +6,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.SystemClock
@@ -16,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 /**
@@ -44,6 +44,7 @@ class GlassOverlayView @JvmOverloads constructor(
     var level: Float = 0.15f
 
     private val disc = dp(56f)
+    private val rim = dp(4f)
     private val pillHeight = dp(52f)
     private val gap = dp(8f)
     private val glass = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC141016.toInt() }
@@ -91,6 +92,7 @@ class GlassOverlayView @JvmOverloads constructor(
         if (phase == TakeSurface.Idle) alpha = 0.72f
     }
     private var ribbonStart = 0L
+    private var morph = 0f
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -124,10 +126,11 @@ class GlassOverlayView @JvmOverloads constructor(
 
     fun desiredWidth(): Int {
         val pill = pillWidth()
-        return if (pill == 0f) disc.toInt() else (disc + gap + pill).toInt()
+        val body = if (pill == 0f) disc else disc + gap + pill
+        return (body + rim * 2f).toInt()
     }
 
-    fun desiredHeight(): Int = disc.toInt()
+    fun desiredHeight(): Int = (disc + rim * 2f).toInt()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(desiredWidth(), desiredHeight())
@@ -136,52 +139,31 @@ class GlassOverlayView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         val button = buttonRect()
         val live = phase == TakeSurface.Listening
-        if (live) {
-            glow.shader = RadialGradient(
-                button.centerX(),
-                button.centerY(),
-                disc,
-                0x66FF2D7A,
-                0x00FF2D7A,
-                Shader.TileMode.CLAMP,
-            )
-            canvas.drawCircle(button.centerX(), button.centerY(), disc * 0.72f, glow)
-        }
+        val target = if (live) 1f else 0f
+        morph += (target - morph) * 0.22f
+        val elapsed = if (ribbonStart == 0L) 0f else (SystemClock.uptimeMillis() - ribbonStart).toFloat()
         canvas.drawOval(button, glass)
+        edge.color = 0x24FFFFFF.toInt()
+        edge.strokeWidth = dp(1f)
+        edge.alpha = ((1f - morph) * 0x24).toInt().coerceIn(0, 255)
         canvas.drawOval(button, edge)
-        if (live) {
-            edge.color = 0xFFFF4F1F.toInt()
-            edge.strokeWidth = dp(2f)
-            canvas.drawOval(button, edge)
-            edge.color = 0x24FFFFFF
-            edge.strokeWidth = dp(1f)
-        }
-        drawMark(
-            canvas,
-            button.centerX(),
-            button.centerY(),
-            dp(24f),
-            live,
-        )
+        edge.alpha = 255
+        drawLivingMark(canvas, button, morph, live, elapsed)
+        if (kotlin.math.abs(morph - target) > 0.02f || live) postInvalidateOnAnimation()
+        copyBounds.setEmpty()
         val pill = pillRect() ?: return
         canvas.drawRoundRect(pill, pill.height() / 2f, pill.height() / 2f, glass)
         canvas.drawRoundRect(pill, pill.height() / 2f, pill.height() / 2f, edge)
-        drawMark(
-            canvas,
-            if (anchorEnd) pill.left + dp(26f) else pill.right - dp(26f),
-            pill.centerY(),
-            dp(20f),
-            live,
-        )
         when (phase) {
-            TakeSurface.Listening -> drawListening(canvas, pill)
+            TakeSurface.Listening -> Unit
             TakeSurface.Inserted -> drawStampAndWords(canvas, pill, context.getString(R.string.stamp_inserted), partial, 0xFFF6F1EE.toInt())
             TakeSurface.Holding -> drawHolding(canvas, pill)
             TakeSurface.HeardNothing -> drawWords(canvas, pill, context.getString(R.string.state_nothing), 0xFFC9BFC3.toInt())
             TakeSurface.Idle -> Unit
         }
-        if (live) postInvalidateOnAnimation()
     }
+
+    private var armed = false
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -190,6 +172,7 @@ class GlassOverlayView @JvmOverloads constructor(
                 removeCallbacks(dim)
                 if (phase == TakeSurface.Holding && copyBounds.contains(event.x, event.y)) {
                     listener?.onCopy()
+                    armed = false
                     return true
                 }
                 originX = event.rawX
@@ -197,16 +180,17 @@ class GlassOverlayView @JvmOverloads constructor(
                 lastX = originX
                 lastY = originY
                 dragging = false
-                if (buttonRect().contains(event.x, event.y)) listener?.onHoldStart()
+                armed = buttonRect().contains(event.x, event.y)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 val travelledX = event.rawX - originX
                 val travelledY = event.rawY - originY
-                if (!dragging && travelledX * travelledX + travelledY * travelledY > dp(12f) * dp(12f)) {
+                val slop = dp(12f)
+                if (!dragging && travelledX * travelledX + travelledY * travelledY > slop * slop) {
                     dragging = true
+                    armed = false
                     listener?.onDrag(event.rawX - lastX, event.rawY - lastY)
-                    listener?.onHoldEnd()
                 } else if (dragging) {
                     listener?.onDrag(event.rawX - lastX, event.rawY - lastY)
                 }
@@ -214,9 +198,20 @@ class GlassOverlayView @JvmOverloads constructor(
                 lastY = event.rawY
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging) listener?.onDragEnd() else listener?.onHoldEnd()
+            MotionEvent.ACTION_UP -> {
+                if (dragging) {
+                    listener?.onDragEnd()
+                } else if (armed) {
+                    if (phase == TakeSurface.Listening) listener?.onHoldEnd() else listener?.onHoldStart()
+                }
                 dragging = false
+                armed = false
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (dragging) listener?.onDragEnd()
+                dragging = false
+                armed = false
                 return true
             }
         }
@@ -239,6 +234,84 @@ class GlassOverlayView @JvmOverloads constructor(
             return true
         }
         return super.performAccessibilityAction(action, arguments)
+    }
+
+    private fun drawLivingMark(canvas: Canvas, button: RectF, morph: Float, live: Boolean, elapsed: Float) {
+        val t = morph.coerceIn(0f, 1f)
+        val steps = 48
+        val neon = intArrayOf(0xFFFF4F1F.toInt(), 0xFFFF2D7A.toInt(), 0xFFA66BFF.toInt())
+        val ink = if (phase == TakeSurface.HeardNothing) 0xFFC9BFC3.toInt() else 0xFFF6F1EE.toInt()
+        val freqs = floatArrayOf(6f, 8f, 5f)
+        for (strand in 0..2) {
+            val path = android.graphics.Path()
+            for (step in 0..steps) {
+                val u = step / steps.toFloat()
+                val logo = logoPoint(button, strand, u)
+                val wave = wavePoint(button, strand, u, elapsed, freqs[strand])
+                val x = logo.first + (wave.first - logo.first) * t
+                val y = logo.second + (wave.second - logo.second) * t
+                if (step == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            if (t > 0.82f) path.close()
+            ribbon.color = mix(ink, neon[strand], t)
+            ribbon.strokeWidth = dp(2.2f) * (1f - t) + dp(1.7f) * t
+            canvas.drawPath(path, ribbon)
+        }
+    }
+
+    private fun logoPoint(button: RectF, strand: Int, u: Float): Pair<Float, Float> {
+        val point = when (strand) {
+            0 -> {
+                val angle = (u * PI * 2.0).toFloat()
+                15.4f + 5.6f * cos(angle) to 11f + 5.6f * sin(angle)
+            }
+            1 -> {
+                if (u < 0.4f) {
+                    val v = u / 0.4f
+                    26f to 3.6f + (13f - 3.6f) * v
+                } else {
+                    cubic( (u - 0.4f) / 0.6f, 26f to 13f, 26f to 20f, 20f to 22f, 12f to 18f)
+                }
+            }
+            else -> {
+                if (u < 0.5f) {
+                    val v = u / 0.5f
+                    16.6f to 22.4f + (28.4f - 22.4f) * v
+                } else {
+                    val v = (u - 0.5f) / 0.5f
+                    11f + (22.2f - 11f) * v to 28.4f
+                }
+            }
+        }
+        val scale = dp(24f) / 32f
+        val ox = button.centerX() - 16f * scale
+        val oy = button.centerY() - 16f * scale
+        return ox + point.first * scale to oy + point.second * scale
+    }
+
+    private fun wavePoint(button: RectF, strand: Int, u: Float, elapsed: Float, lobes: Float): Pair<Float, Float> {
+        val angle = (u * PI * 2.0).toFloat()
+        val base = button.width() / 2f - dp(2.4f)
+        val amp = dp(2.6f) * (0.28f + level.coerceIn(0f, 1f) * 0.72f)
+        val phase = strand * 2.1f
+        val radius = base + amp * sin(lobes * angle + elapsed * 0.004 * lobes + phase).toFloat()
+        return button.centerX() + cos(angle) * radius to button.centerY() + sin(angle) * radius
+    }
+
+    private fun cubic(u: Float, a: Pair<Float, Float>, b: Pair<Float, Float>, c: Pair<Float, Float>, d: Pair<Float, Float>): Pair<Float, Float> {
+        val m = 1f - u
+        val x = m * m * m * a.first + 3f * m * m * u * b.first + 3f * m * u * u * c.first + u * u * u * d.first
+        val y = m * m * m * a.second + 3f * m * m * u * b.second + 3f * m * u * u * c.second + u * u * u * d.second
+        return x to y
+    }
+
+    private fun mix(from: Int, to: Int, t: Float): Int {
+        fun channel(shift: Int): Int {
+            val a = (from shr shift) and 0xff
+            val b = (to shr shift) and 0xff
+            return (a + ((b - a) * t)).toInt().coerceIn(0, 255)
+        }
+        return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
     private fun drawListening(canvas: Canvas, pill: RectF) {
@@ -341,8 +414,8 @@ class GlassOverlayView @JvmOverloads constructor(
     }
 
     private fun buttonRect(): RectF {
-        val top = (height - disc) / 2f
-        val left = if (anchorEnd) width - disc else 0f
+        val top = rim
+        val left = if (anchorEnd) width - rim - disc else rim
         return RectF(left, top, left + disc, top + disc)
     }
 
@@ -351,10 +424,10 @@ class GlassOverlayView @JvmOverloads constructor(
         if (pill == 0f) return null
         val top = (height - pillHeight) / 2f
         return if (anchorEnd) {
-            val right = width - disc - gap
+            val right = width - rim - disc - gap
             RectF(right - pill, top, right, top + pillHeight)
         } else {
-            val left = disc + gap
+            val left = rim + disc + gap
             RectF(left, top, left + pill, top + pillHeight)
         }
     }
@@ -362,10 +435,10 @@ class GlassOverlayView @JvmOverloads constructor(
     private fun pillWidth(): Float {
         return when (phase) {
             TakeSurface.Idle -> 0f
-            TakeSurface.Listening -> if (partial.isBlank()) dp(200f) else dp(280f)
-            TakeSurface.Inserted -> dp(240f)
+            TakeSurface.Listening -> 0f
+            TakeSurface.Inserted -> 0f
             TakeSurface.Holding -> dp(300f)
-            TakeSurface.HeardNothing -> dp(200f)
+            TakeSurface.HeardNothing -> 0f
         }
     }
 
