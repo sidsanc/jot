@@ -141,22 +141,43 @@ fn trim_silence(samples: &[f32]) -> Vec<f32> {
     kept
 }
 
+/// English unless `JOT_SPEECH_LANGUAGE` says otherwise. `auto` detects.
+/// A short take with no language set is where the model invents phrases.
+fn speech_language() -> Option<String> {
+    language_from(std::env::var("JOT_SPEECH_LANGUAGE").ok().as_deref())
+}
+
+fn language_from(value: Option<&str>) -> Option<String> {
+    match value.map(str::trim) {
+        Some("auto") => None,
+        Some(lang) if !lang.is_empty() => Some(lang.to_ascii_lowercase()),
+        _ => Some("en".to_string()),
+    }
+}
+
 fn transcribe(context: &WhisperContext, samples: &[f32]) -> Result<String, String> {
     let mut state = context
         .create_state()
         .map_err(|err| format!("could not start transcription: {err}"))?;
-    let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    let mut params = FullParams::new(SamplingStrategy::BeamSearch {
+        beam_size: 5,
+        patience: -1.0,
+    });
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4)
         .clamp(1, 8) as std::os::raw::c_int;
     params.set_n_threads(threads);
     params.set_translate(false);
-    params.set_language(None);
+    let language = speech_language();
+    params.set_language(language.as_deref());
+    params.set_temperature(0.0);
     params.set_no_context(true);
     params.set_no_timestamps(true);
     params.set_suppress_blank(true);
-    params.set_initial_prompt("J.O.T dictation. iOS, macOS, WinUI, Picture in Picture, keyboard pill, overlay, session.rs, hotkey.");
+    params.set_no_speech_thold(0.6);
+    params.set_logprob_thold(-1.0);
+    params.set_entropy_thold(2.4);
     params.set_print_special(false);
     params.set_print_progress(false);
     params.set_print_realtime(false);
@@ -289,6 +310,15 @@ mod tests {
     #[test]
     fn a_silent_buffer_becomes_empty() {
         assert!(trim_silence(&vec![0.0; 8_000]).is_empty());
+    }
+
+    #[test]
+    fn english_is_the_default_and_auto_detects_only_when_asked() {
+        assert_eq!(language_from(None).as_deref(), Some("en"));
+        assert_eq!(language_from(Some("")).as_deref(), Some("en"));
+        assert_eq!(language_from(Some("EN")).as_deref(), Some("en"));
+        assert_eq!(language_from(Some("auto")), None);
+        assert_eq!(language_from(Some("fr")).as_deref(), Some("fr"));
     }
 
     fn wav_samples(path: &Path) -> Vec<i16> {

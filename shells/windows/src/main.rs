@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Hold F8, release, and the dictated text is pasted into the focused field.
-//! The microphone is captured while F8 is held and discarded on release.
+//! Tap F8 to start, tap F8 again to stop. The dictated text is pasted into
+//! the focused field. The microphone is open only during that take.
 
 use jot_engine::{Rewrite, Speech};
 use jot_windows::{
@@ -20,9 +20,9 @@ fn main() {
         };
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    println!("J.O.T  —  hold F8, speak, release.");
+    println!("J.O.T  —  tap F8 to start, tap F8 again to stop.");
     println!("The focused field receives the text. Ctrl+C quits.");
-    println!("Microphone audio is kept only while F8 is held, then discarded.");
+    println!("Tap F8 to start. Tap F8 again to stop. Audio is kept only for that take, then discarded.");
     let model = match ensure_model() {
         Ok(path) => path,
         Err(err) => {
@@ -98,6 +98,9 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
             }
             match rx.try_recv() {
                 Ok(HotkeyEvent::Down) => {
+                    let listening = mic.is_some()
+                        || matches!(shell.surface(), Surface::Listening { .. });
+                    if !listening {
                     mic = None;
                     match Microphone::open() {
                         Ok(device) => match shell.hotkey_down() {
@@ -114,8 +117,7 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
                         },
                         Err(err) => eprintln!("microphone: {err}"),
                     }
-                }
-                Ok(HotkeyEvent::Up) => {
+                    } else {
                     let tail = if let Some(device) = mic.as_ref() {
                         match device.stop_and_drain() {
                             Ok(frames) => frames,
@@ -178,6 +180,7 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
                             );
                         }
                     }
+                    }
                 }
                 Ok(HotkeyEvent::Copy) => {
                     if let Some(pill) = pill.as_ref() {
@@ -234,7 +237,6 @@ fn run<S: Speech, R: Rewrite>(mut shell: WindowsShell<S, R>) -> Result<(), Strin
 #[derive(Debug)]
 enum HotkeyEvent {
     Down,
-    Up,
     Copy,
     Escape,
 }
@@ -269,18 +271,12 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: windows::Win32::Foundatio
         let info = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
         if info.vkCode == HOTKEY as u32 {
             let up = (info.flags.0 & 0x80) != 0;
-            let event = if up {
+            if up {
                 KEY_DOWN.store(false, std::sync::atomic::Ordering::SeqCst);
-                Some(HotkeyEvent::Up)
             } else if !KEY_DOWN.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                Some(HotkeyEvent::Down)
-            } else {
-                None
-            };
-            if let Some(event) = event {
                 if let Ok(slot) = TX.lock() {
                     if let Some(tx) = slot.as_ref() {
-                        let _ = tx.send(event);
+                        let _ = tx.send(HotkeyEvent::Down);
                     }
                 }
             }
