@@ -54,14 +54,22 @@ COLORS = [
      "Ribbon strand 3, rose."),
     ("neon-4", "#A66BFF", "#A66BFF",
      "Ribbon strand 4, lilac. The live mark's gradient runs neon-1 to neon-4."),
+    ("field-1", "#FFCCB5", "#5C2114",
+     "Ember field, pale stratum. The field is the ground of the Windows app window, behind its glass. It starts at bed and deepens to field-2 at the lower left."),
+    ("field-2", "#FF996E", "#9E3317",
+     "Ember field, deepest point. Text never sits on the field itself, only on a glass pane above it."),
+    ("window-glass", "rgba(255, 255, 255, 0.70)", "rgba(24, 19, 26, 0.70)",
+     "Tint of the app window's painted glass (the sidebar), used where Windows Acrylic isn't available. Thin enough for the field to show through."),
+    ("window-pane", "rgba(255, 255, 255, 0.90)", "rgba(24, 19, 26, 0.90)",
+     "Tint of the content pane: the same glass, almost opaque, because this is where people read."),
     ("ok", "#1D6E43", "#5CCB8F",
      "INSERTED and COPIED in the Library. Always with words."),
     ("ok-glass", "#7BE0A8", "#7BE0A8",
-     "The check on the Windows pill; INSERTED and COPIED stamps on the Android pill."),
+     "INSERTED and COPIED stamps on the Android pill."),
     ("warn", "#8A5800", "#E9B44C",
      "Cleanup skipped, model warnings. Always with words."),
     ("warn-glass", "#FFC85A", "#FFC85A",
-     "The cleanup-skipped check on the Windows pill; warnings on wider glass pills."),
+     "The Windows pill's glow when cleanup was skipped; warnings on wider glass pills."),
     ("danger", "#B42318", "#FF7A6E",
      "Errors and destructive actions (delete history, delete audio). Deeper and redder than ember so the two never blur."),
     ("danger-glass", "#FFA096", "#FFA096",
@@ -83,6 +91,10 @@ TEXT_PAIRS = [
     ("on-glass", "glass@white"), ("on-glass-muted", "glass@white"), ("ok-glass", "glass@white"),
     ("warn-glass", "glass@white"), ("danger-glass", "glass@white"),
     ("on-glass", "glass-solid"), ("on-glass-muted", "glass-solid"),
+    ("ink", "window-glass@field-2"), ("ink-muted", "window-glass@field-2"), ("accent-ink", "window-glass@field-2"),
+    ("ok", "window-glass@field-2"), ("warn", "window-glass@field-2"), ("danger", "window-glass@field-2"),
+    ("ink", "window-pane@field-2"), ("ink-muted", "window-pane@field-2"), ("accent-ink", "window-pane@field-2"),
+    ("ok", "window-pane@field-2"), ("warn", "window-pane@field-2"), ("danger", "window-pane@field-2"),
 ]
 UI_PAIRS = [
     ("ink-faint", "surface"), ("accent", "glass@white"), ("accent-ink", "rule"),
@@ -90,8 +102,8 @@ UI_PAIRS = [
 
 # ---- type ------------------------------------------------------------------
 FAMILIES = {
-    "sans": '"Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif',
-    "display": '"Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, sans-serif',
+    "sans": '"Google Sans", Roboto, "Segoe UI", system-ui, sans-serif',
+    "display": '"Google Sans", Roboto, "Segoe UI", system-ui, sans-serif',
     "mono": '"Cascadia Mono", "Roboto Mono", ui-monospace, Consolas, monospace',
 }
 
@@ -158,7 +170,9 @@ SIZE = [
     ("android-button", "56px", "Floating button diameter (touch target 56dp)."),
     ("touch-min", "48px", "Minimum touch target on Android."),
     ("hairline", "1px", "Every rule and fold; the glass edge."),
-    ("baseline", "2px", "The progress line under Transcribing and Cleaning up."),
+    ("baseline", "2px", "The progress line under Transcribing and Cleaning up on wider pills."),
+    ("live-width", "480px", "Live transcription window width."),
+    ("live-radius", "30px", "Live transcription window corner radius."),
     ("glass-blur", "28px", "Backdrop blur radius for glass, with saturation 180%."),
 ]
 
@@ -171,8 +185,11 @@ DURATION = [
     ("dur-settle", "240ms", "Library selection and row expansion."),
     ("dur-level", "90ms", "How fast the ribbon follows the mic level (smoothing time constant). Faster jitters, slower lags the voice."),
     ("dur-ribbon", "2600ms", "One phase cycle of the ribbon's slowest strand; the others run 1.35x, 1.7x and 2x faster so it never visibly loops."),
-    ("dur-collapse", "300ms", "Ribbon flattening to a line on release, before Transcribing."),
-    ("dwell-ok", "1400ms", "How long the inserted or copied state stays before the pill leaves."),
+    ("dur-collapse", "300ms", "Android: the ribbon flattening to a line when the take ends."),
+    ("dur-trace", "1500ms", "Windows pill: one trip of the light round the edge while transcribing and cleaning up."),
+    ("dwell-ok", "1400ms", "How long the inserted or copied state stays on Android, and the amber cleanup-skipped glow on Windows."),
+    ("dwell-glow", "850ms", "How long the Windows pill glows once the words are typed or copied."),
+    ("dur-glow-fade", "380ms", "The glowing Windows pill fading away. Slower than dur-exit, so the light dies down."),
     ("dwell-nothing", "2400ms", "How long Heard nothing stays."),
     ("dwell-error", "6000ms", "How long an error with an action stays; it stays while hovered or focused."),
 ]

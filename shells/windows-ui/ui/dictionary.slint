@@ -1,0 +1,200 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+import { Palette } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Txt, Title, Heading, Body, Para, Btn, IconBtn, Field, Scroller, Rule, Ring, M } from "components.slint";
+import { Bridge } from "bridge.slint";
+
+export component DictionaryPage inherits Rectangle {
+    // The row under the pointer, and the row picked with the arrow keys.
+    property <int> hover-row: -1;
+    property <int> sel: -1;
+    property <int> editing: -1;
+    function add() {
+        if (add-field.text != "") {
+            Bridge.add-word(add-field.text);
+            add-field.text = "";
+        }
+        add-field.focus();
+    }
+    init => {
+        add-field.focus();
+    }
+    Title {
+        x: 36px;
+        y: M.top(52px, 24px);
+        text: "Dictionary";
+    }
+
+    Para {
+        x: 36px;
+        y: M.top(78px, 14px);
+        width: min(560px, parent.width - 72px);
+        text: "Names and words J.O.T should spell your way.";
+    }
+
+    add-btn := Btn {
+        x: parent.width - 36px - self.width;
+        y: 104px;
+        kind: "primary";
+        text: "Add";
+        clicked => {
+            root.add();
+        }
+    }
+
+    add-field := Field {
+        x: 36px;
+        y: 104px;
+        width: parent.width - 72px - add-btn.width - 10px;
+        hint: "Add a word or name";
+        label: "Add a word or name";
+        accepted(t) => {
+            root.add();
+        }
+    }
+
+    if Bridge.words.length == 0: Rectangle {
+        Heading {
+            x: 36px;
+            y: M.top(218px, 18px);
+            text: "No words yet";
+        }
+
+        Para {
+            x: 36px;
+            y: M.top(244px, 14px);
+            width: min(420px, parent.width - 72px);
+            text: "Start with the names you say most: people, products, places.";
+        }
+    }
+    if Bridge.words.length > 0: words-fs := FocusScope {
+        x: 0px;
+        y: 160px;
+        width: parent.width;
+        height: parent.height - 160px;
+        accessible-role: list;
+        accessible-label: "Words";
+        key-pressed(e) => {
+            if (root.editing >= 0) {
+                return reject;
+            }
+            if (e.text == Key.DownArrow) {
+                root.sel = min(root.sel + 1, Bridge.words.length - 1);
+                return accept;
+            }
+            if (e.text == Key.UpArrow) {
+                root.sel = max(root.sel - 1, 0);
+                return accept;
+            }
+            if ((e.text == Key.Return || e.text == Key.F2) && root.sel >= 0) {
+                root.editing = root.sel;
+                return accept;
+            }
+            if (e.text == Key.Delete && root.sel >= 0) {
+                Bridge.delete-word(root.sel);
+                root.sel = min(root.sel, Bridge.words.length - 2);
+                return accept;
+            }
+            return reject;
+        }
+
+        Scroller {
+            content-height: Bridge.words.length * 52px + 24px;
+            for word[i] in Bridge.words: Rectangle {
+                property <bool> hot: root.hover-row == i || (words-fs.has-focus && root.sel == i);
+                y: i * 52px;
+                height: 52px;
+                width: parent.width;
+                accessible-role: list-item;
+                accessible-label: word;
+                accessible-checked: root.sel == i;
+                if hot || root.editing == i: Rectangle {
+                    x: 20px;
+                    y: 2px;
+                    width: parent.width - 40px;
+                    height: 48px;
+                    border-radius: 12px;
+                    background: Palette.accent-wash;
+                    border-width: Palette.hc ? 2px : 0px;
+                    border-color: Palette.hc-sel;
+                    Ring {
+                        show: words-fs.has-focus && root.sel == i;
+                        corner: 12px;
+                    }
+                }
+                if root.editing != i: Txt {
+                    x: 36px;
+                    y: M.top(32px, 15px);
+                    width: parent.width - 36px - 90px;
+                    text: word;
+                    font-size: 15px;
+                    font-weight: hot ? 600 : 400;
+                    overflow: elide;
+                }
+                TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    changed has-hover => {
+                        if (self.has-hover) {
+                            root.hover-row = i;
+                        } else if (root.hover-row == i) {
+                            root.hover-row = -1;
+                        }
+                    }
+                    clicked => {
+                        root.sel = i;
+                    }
+                    double-clicked => {
+                        root.editing = i;
+                    }
+                }
+
+                if root.editing == i: edit := Field {
+                    x: 36px;
+                    y: 8px;
+                    width: parent.width - 72px - 20px;
+                    height: 36px;
+                    text: word;
+                    label: "Edit word";
+                    init => {
+                        self.focus();
+                    }
+                    accepted(t) => {
+                        Bridge.rename-word(i, t);
+                        root.editing = -1;
+                        words-fs.focus();
+                    }
+                    escaped => {
+                        root.editing = -1;
+                        words-fs.focus();
+                    }
+                }
+                if hot && root.editing != i: IconBtn {
+                    x: parent.width - 97px;
+                    y: 10px;
+                    icon: Icons.edit;
+                    label: "Edit " + word;
+                    clicked => {
+                        root.editing = i;
+                    }
+                }
+                if hot && root.editing != i: IconBtn {
+                    x: parent.width - 63px;
+                    y: 10px;
+                    icon: Icons.trash;
+                    label: "Delete " + word;
+                    clicked => {
+                        Bridge.delete-word(i);
+                    }
+                }
+                // The rule is hidden next to the highlighted row so it doesn't touch it.
+                if !(hot || root.hover-row == i + 1 || (words-fs.has-focus && root.sel == i + 1) || root.editing == i || root.editing == i + 1): Rule {
+                    x: 36px;
+                    y: 51px;
+                    width: parent.width - 72px;
+                }
+            }
+        }
+    }
+}

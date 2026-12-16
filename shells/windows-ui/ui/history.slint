@@ -1,0 +1,295 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+import { Palette } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Txt, Title, Heading, Body, Label, Meta, Num, Para, Btn, Link, Field, Banner, Scroller, Rule, Ring, M, Type } from "components.slint";
+import { Bridge, TakeRow } from "bridge.slint";
+import { Pill } from "pill.slint";
+
+component TakeItem inherits Rectangle {
+    in property <TakeRow> data;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback reveal(length, length);
+    property <length> text-h: max(txt.preferred-height, 20px);
+    height: root.data.kind == 0 ? (root.data.gap ? 42px : 30px) : root.selected ? root.text-h + 88px + 8px : root.text-h + 44px;
+    accessible-role: list-item;
+    accessible-label: root.data.time + ", " + root.data.app + ", " + root.data.text;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        Bridge.select-take(root.data.index);
+    }
+    changed selected => {
+        if (root.selected) {
+            root.reveal(root.absolute-position.y, root.height);
+        }
+    }
+    if root.data.kind == 0: Rectangle {
+        lbl := Label {
+            x: 36px;
+            y: M.top(root.data.gap ? 32px : 18px, 13px);
+            text: root.data.label;
+            color: Palette.ink-muted;
+        }
+
+        Rectangle {
+            x: 36px + lbl.width + 14px;
+            y: (root.data.gap ? 32px : 18px) - 4px;
+            width: parent.width - self.x - 36px;
+            height: 1px;
+            background: Palette.fold;
+        }
+    }
+    if root.data.kind == 1 && root.selected: Rectangle {
+        x: 20px;
+        y: 0px;
+        width: parent.width - 40px;
+        height: root.text-h + 88px;
+        border-radius: 12px;
+        background: Palette.accent-wash;
+        border-width: Palette.hc ? 2px : 0px;
+        border-color: Palette.hc-sel;
+        Ring {
+            show: root.focused;
+            corner: 12px;
+        }
+    }
+    if root.data.kind == 1 && !root.selected && hover.has-hover: Rectangle {
+        x: 20px;
+        width: parent.width - 40px;
+        height: root.text-h + 44px - 1px;
+        border-radius: 12px;
+        background: Palette.surface-sunk.with-alpha(0.55);
+    }
+    hover := TouchArea {
+        enabled: root.data.kind == 1;
+        height: root.selected ? root.text-h + 88px : root.text-h + 44px;
+        mouse-cursor: pointer;
+        clicked => {
+            Bridge.select-take(root.data.index);
+        }
+        double-clicked => {
+            Bridge.copy-take(root.data.index);
+        }
+    }
+
+    Num {
+        visible: root.data.kind == 1;
+        x: 36px;
+        y: M.top(27px, 13px);
+        text: root.data.time;
+        color: Palette.ink-muted;
+    }
+
+    app := Label {
+        visible: root.data.kind == 1;
+        x: 100px;
+        y: M.top(27px, 13px);
+        text: root.data.app;
+    }
+
+    Num {
+        visible: root.data.kind == 1;
+        x: app.x + app.width + 14px;
+        y: M.top(27px, 13px);
+        text: root.data.dur;
+        color: Palette.ink-muted;
+    }
+
+    Label {
+        visible: root.data.kind == 1;
+        x: parent.width - 36px - self.width;
+        y: M.top(27px, 13px);
+        text: root.data.stamp;
+        color: Palette.ok;
+    }
+
+    txt := Body {
+        visible: root.data.kind == 1;
+        x: 100px;
+        y: M.top(49px, 15px);
+        width: parent.width - 100px - 36px;
+        wrap: word-wrap;
+        text: root.data.text;
+    }
+
+    if root.data.kind == 1 && root.selected: HorizontalLayout {
+        x: 100px;
+        y: root.text-h + 42px;
+        width: self.preferred-width;
+        height: 36px;
+        spacing: 10px;
+        Btn {
+            kind: "primary";
+            icon: Icons.copy;
+            text: "Copy";
+            clicked => {
+                Bridge.copy-take(root.data.index);
+            }
+        }
+
+        Btn {
+            icon: Icons.trash;
+            text: "Delete";
+            clicked => {
+                Bridge.delete-take(root.data.index);
+            }
+        }
+    }
+    if root.data.kind == 1 && !root.selected: Rule {
+        x: 36px;
+        y: root.height - 1px;
+        width: parent.width - 72px;
+    }
+}
+
+export component HistoryPage inherits Rectangle {
+    property <bool> searching: Bridge.query != "";
+    property <length> list-top: Bridge.dictation-problem != 0 ? 168px : 140px;
+    property <bool> empty: Bridge.take-count == 0 && !root.searching;
+    property <bool> no-match: Bridge.take-count == 0 && root.searching;
+    Title {
+        x: 36px;
+        y: M.top(52px, 24px);
+        text: "History";
+    }
+
+    search := Field {
+        visible: !root.empty;
+        x: parent.width - 36px - 280px;
+        y: 26px;
+        width: 280px;
+        hint: "Search";
+        label: "Search history";
+        icon: Icons.search;
+        clearable: true;
+        // The query outlives this page, so the box has to show it again.
+        init => {
+            self.text = Bridge.query;
+        }
+        edited(t) => {
+            Bridge.search(t);
+        }
+        escaped => {
+            self.text = "";
+            Bridge.search("");
+        }
+    }
+
+    if !root.empty && !root.no-match && Bridge.dictation-problem == 0: Rectangle {
+        Txt {
+            x: 36px;
+            y: M.top(114px, 30px);
+            font-family: Type.display;
+            font-size: 30px;
+            font-weight: 600;
+            letter-spacing: -0.6px;
+            text: Bridge.words-today;
+        }
+
+        Txt {
+            x: 36px + 88px;
+            y: M.top(114px, 14px);
+            color: Palette.ink-muted;
+            text: "words today in " + Bridge.takes-today + " takes";
+        }
+    }
+    if !root.empty && !root.no-match && Bridge.dictation-problem != 0: Banner {
+        x: 36px;
+        y: 84px;
+        width: parent.width - 72px;
+        icon: Bridge.dictation-problem == 1 ? Icons.mic : Icons.download;
+        tone: Bridge.dictation-problem == 1 ? "danger" : "warn";
+        text: Bridge.dictation-problem == 1 ? "Microphone is off for J.O.T" : "No speech model on this PC";
+        sub: Bridge.dictation-problem == 1 ? "Dictation can't start until Windows allows it." : "Dictation can't start until one is downloaded.";
+        action: Bridge.dictation-problem == 1 ? "Open settings" : "Choose a model";
+        clicked => {
+            Bridge.banner-action();
+        }
+    }
+    if root.empty: Rectangle {
+        Pill {
+            x: 36px;
+            y: 206px;
+            kind: "listen";
+        }
+
+        Heading {
+            x: 36px;
+            y: M.top(282px, 18px);
+            text: "No takes yet";
+        }
+
+        Para {
+            x: 36px;
+            y: M.top(308px, 14px);
+            width: min(300px, parent.width - 72px);
+            text: "Put the cursor in any text field and tap F8. A take appears here after it is typed or copied.";
+        }
+    }
+    if root.no-match: Rectangle {
+        Heading {
+            x: 36px;
+            y: M.top(206px, 18px);
+            text: "No takes contain “" + Bridge.query + "”";
+        }
+
+        Link {
+            x: 36px;
+            y: 224px;
+            text: "Clear search";
+            clicked => {
+                search.text = "";
+                Bridge.search("");
+                search.focus();
+            }
+        }
+    }
+    if !root.empty && !root.no-match: takes-list := FocusScope {
+        x: 0px;
+        y: root.list-top;
+        width: parent.width;
+        height: parent.height - root.list-top;
+        accessible-role: list;
+        accessible-label: "Takes";
+        key-pressed(e) => {
+            if (e.text == Key.DownArrow) {
+                Bridge.select-take(min(Bridge.selected-take + 1, Bridge.take-count - 1));
+                return accept;
+            }
+            if (e.text == Key.UpArrow) {
+                Bridge.select-take(max(Bridge.selected-take - 1, 0));
+                return accept;
+            }
+            if (e.text == Key.Return && Bridge.selected-take >= 0) {
+                Bridge.copy-take(Bridge.selected-take);
+                return accept;
+            }
+            if (e.text == Key.Delete && Bridge.selected-take >= 0) {
+                Bridge.delete-take(Bridge.selected-take);
+                return accept;
+            }
+            return reject;
+        }
+
+        sc := Scroller {
+            content-height: col.preferred-height + 24px;
+            col := VerticalLayout {
+                width: sc.width;
+                alignment: start;
+                for row in Bridge.takes: TakeItem {
+                    data: row;
+                    selected: row.kind == 1 && row.index == Bridge.selected-take;
+                    focused: takes-list.has-focus;
+                    reveal(y, h) => {
+                        let top = y - sc.absolute-position.y;
+                        if (top < 0) {
+                            sc.offset = sc.offset - top;
+                        } else if (top + h > sc.height) {
+                            sc.offset = sc.offset - (top + h - sc.height);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

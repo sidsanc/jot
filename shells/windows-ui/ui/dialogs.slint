@@ -1,0 +1,537 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+// Dialogs are solid: a scrim over the whole window, then a panel. Tab is trapped by hand, because
+// the pages underneath stay in the tree and Slint would otherwise walk into them.
+import { Palette } from "theme.slint";
+import { Txt, Heading, Para, Label, Meta, Btn, Link, Field, KeyCap, Ring, Rule, Scroller, M } from "components.slint";
+import { Bridge } from "bridge.slint";
+
+component Shell inherits Rectangle {
+    in property <length> panel-w: 440px;
+    in property <length> panel-h: 204px;
+    in property <string> title;
+    in property <string> label;
+    callback cancel();
+    // Tab and Shift+Tab, for the dialog to cycle its own controls.
+    callback step(bool);
+    callback enter();
+    forward-focus: keys;
+    accessible-role: groupbox;
+    accessible-label: root.label != "" ? root.label : root.title;
+    Rectangle {
+        background: #17141A61;
+        TouchArea { }
+    }
+
+    Rectangle {
+        x: (parent.width - root.panel-w) / 2;
+        y: max(8px, (parent.height - root.panel-h) / 2 - 10px);
+        width: root.panel-w;
+        height: root.panel-h;
+        border-radius: 16px;
+        background: Palette.surface;
+        border-width: 1px;
+        border-color: Palette.rule;
+        drop-shadow-color: #00000047;
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 8px;
+        TouchArea { }
+
+        keys := FocusScope {
+            key-pressed(e) => {
+                if (e.text == Key.Escape) {
+                    root.cancel();
+                    return accept;
+                }
+                if (e.text == Key.Tab) {
+                    root.step(true);
+                    return accept;
+                }
+                if (e.text == Key.Backtab) {
+                    root.step(false);
+                    return accept;
+                }
+                if (e.text == Key.Return) {
+                    root.enter();
+                    return accept;
+                }
+                return reject;
+            }
+
+            Heading {
+                x: 24px;
+                y: M.top(42px, 18px);
+                text: root.title;
+                font-size: 18px;
+            }
+
+            @children
+        }
+    }
+}
+
+export component SnippetDialog inherits Rectangle {
+    in property <int> index;
+    in property <string> phrase;
+    in property <string> text;
+    callback done();
+    property <bool> ok: Bridge.snippet-error == "" && phrase-in.text != "" && body.text != "";
+    property <int> at: 0;
+    init => {
+        phrase-in.text = root.phrase;
+        body.text = root.text;
+        Bridge.check-snippet(root.index, root.phrase);
+        phrase-in.focus();
+    }
+    function save() {
+        if (root.ok) {
+            Bridge.save-snippet(root.index, phrase-in.text, body.text);
+            root.done();
+        }
+    }
+    // A disabled Save can't hold focus, and a dialog whose focus is lost stops hearing keys.
+    function go(i: int, fwd: bool) {
+        root.at = mod(i + 4, 4);
+        if (root.at == 3 && !root.ok) {
+            root.at = fwd ? 0 : 2;
+        }
+        if (root.at == 0) {
+            phrase-in.focus();
+        } else if (root.at == 1) {
+            body.focus();
+        } else if (root.at == 2) {
+            cancel.focus();
+        } else {
+            save-btn.focus();
+        }
+    }
+    Shell {
+        panel-w: 520px;
+        panel-h: 372px;
+        title: root.index < 0 ? "New snippet" : "Edit snippet";
+        cancel => {
+            root.done();
+        }
+        step(fwd) => {
+            root.go(root.at + (fwd ? 1 : -1), fwd);
+        }
+        enter => {
+            root.save();
+        }
+        Para {
+            x: 24px;
+            y: M.top(70px, 14px);
+            text: "It is used only when the phrase is all you say in a take.";
+        }
+
+        Label {
+            x: 24px;
+            y: M.top(104px, 13px);
+            text: "You say";
+            color: Palette.ink;
+        }
+
+        phrase-in := Field {
+            x: 24px;
+            y: 114px;
+            width: 472px;
+            label: "You say";
+            error: Bridge.snippet-error == "taken";
+            edited(t) => {
+                Bridge.check-snippet(root.index, t);
+            }
+            accepted(t) => {
+                root.save();
+            }
+            escaped => {
+                root.done();
+            }
+        }
+
+        if Bridge.snippet-error == "taken": Txt {
+            x: 24px;
+            y: M.top(170px, 13px);
+            text: "You already have a snippet for “" + phrase-in.text + "”.";
+            font-size: 13px;
+            color: Palette.danger;
+        }
+        Label {
+            x: 24px;
+            y: M.top(202px, 13px);
+            text: "J.O.T types";
+            color: Palette.ink;
+        }
+
+        Rectangle {
+            x: 24px;
+            y: 212px;
+            width: 472px;
+            height: 76px;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.fold;
+            background: Palette.surface;
+            body := TextInput {
+                x: 12px;
+                y: 10px;
+                width: 520px - 24px;
+                height: parent.height - 20px;
+                wrap: word-wrap;
+                single-line: false;
+                font-size: 14px;
+                color: Palette.ink;
+                selection-background-color: Palette.accent-wash;
+                selection-foreground-color: Palette.ink;
+                accessible-role: text-input;
+                accessible-label: "J.O.T types";
+            }
+
+            Ring {
+                show: body.has-focus;
+                corner: 8px;
+            }
+        }
+
+        cancel := Btn {
+            x: 520px - 24px - 63px - 10px - self.width - 0px;
+            y: 312px;
+            text: "Cancel";
+            clicked => {
+                root.done();
+            }
+        }
+
+        save-btn := Btn {
+            x: 520px - 24px - self.width;
+            y: 312px;
+            kind: root.ok ? "primary" : "off";
+            enabled: root.ok;
+            text: "Save";
+            clicked => {
+                root.save();
+            }
+        }
+    }
+}
+
+export component HotkeyDialog inherits Rectangle {
+    callback done();
+    property <int> at: 0;
+    init => {
+        Bridge.hk-begin();
+        capture.focus();
+    }
+    function go(i: int) {
+        root.at = mod(i + 3, 3);
+        if (root.at == 0) {
+            capture.focus();
+        } else if (root.at == 1) {
+            cancel.focus();
+        } else if (Bridge.hk-valid && !Bridge.hk-taken) {
+            use.focus();
+        } else {
+            capture.focus();
+            root.at = 0;
+        }
+    }
+    function use-key() {
+        if (Bridge.hk-valid && !Bridge.hk-taken) {
+            Bridge.hk-save();
+            root.done();
+        }
+    }
+    shell := Shell {
+        panel-w: 440px;
+        panel-h: 300px;
+        title: "Press the new key";
+        cancel => {
+            root.done();
+        }
+        step(fwd) => {
+            root.go(root.at + (fwd ? 1 : -1));
+        }
+        enter => {
+            root.use-key();
+        }
+        Para {
+            x: 24px;
+            y: M.top(70px, 14px);
+            width: 392px;
+            text: "Use a function key, or hold Ctrl, Alt or Shift with\nanother key.";
+        }
+
+        Rectangle {
+            x: 24px;
+            y: 114px;
+            width: 392px;
+            height: 64px;
+            border-radius: 12px;
+            background: Palette.surface-sunk;
+            border-width: 1px;
+            border-color: Palette.fold;
+            accessible-role: text;
+            accessible-label: "New key";
+            accessible-value: Bridge.hk-keys.length == 0 ? "Waiting for a key" : "Key chosen";
+            capture := FocusScope {
+                key-pressed(e) => {
+                    if (e.text == Key.Escape || e.text == Key.Tab || e.text == Key.Backtab || e.text == Key.Return) {
+                        return reject;
+                    }
+                    Bridge.hk-press(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
+                    return accept;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                padding-top: 18px;
+                for k in Bridge.hk-keys: KeyCap {
+                    text: k;
+                }
+            }
+
+            if Bridge.hk-keys.length == 0: Meta {
+                x: 0px;
+                width: 392px;
+                y: M.top(37px, 13px);
+                text: "Waiting for a key";
+                horizontal-alignment: center;
+            }
+        }
+
+        if Bridge.hk-taken: Txt {
+            x: 24px;
+            y: M.top(202px, 13px);
+            text: "Another app already uses " + Bridge.hk-label + ".";
+            font-size: 13px;
+            color: Palette.danger;
+        }
+        cancel := Btn {
+            x: 440px - 24px - 106px - 10px - self.width;
+            y: 240px;
+            text: "Cancel";
+            clicked => {
+                root.done();
+            }
+        }
+
+        use := Btn {
+            x: 440px - 24px - self.width;
+            y: 240px;
+            kind: Bridge.hk-valid && !Bridge.hk-taken ? "primary" : "off";
+            enabled: Bridge.hk-valid && !Bridge.hk-taken;
+            text: "Use this key";
+            clicked => {
+                root.use-key();
+            }
+        }
+    }
+}
+
+// kind: 0 all history, 1 all meeting audio, 2 everything, 3 the audio of the meeting on screen
+export component ConfirmDialog inherits Rectangle {
+    in property <int> kind;
+    callback done();
+    property <int> at: 0;
+    property <string> title: [
+        "Delete all history?",
+        "Delete meeting audio?",
+        "Delete everything?",
+        "Delete this meeting's audio?",
+    ][root.kind];
+    property <string> body: [
+        "This removes " + Bridge.privacy-history-count + " takes from this PC. It can't be\nundone. Your dictionary, snippets and meetings stay.",
+        "This removes the meeting recordings from this PC. It can't be undone. Transcripts and notes stay.",
+        "This removes your history, dictionary, snippets, styles, meetings and cleanup key from this PC. It can't be undone.",
+        "This removes the recording from this PC. It can't be undone. The transcript and notes stay.",
+    ][root.kind];
+    property <string> action: ["Delete " + Bridge.privacy-history-count + " takes", "Delete audio", "Delete everything", "Delete audio"][root.kind];
+    init => {
+        no.focus();
+    }
+    function go() {
+        root.at = 1 - root.at;
+        if (root.at == 0) {
+            no.focus();
+        } else {
+            yes.focus();
+        }
+    }
+    function confirm() {
+        if (root.kind == 3) {
+            Bridge.delete-audio();
+        } else {
+            Bridge.wipe(root.kind);
+        }
+        root.done();
+    }
+    Shell {
+        panel-w: 440px;
+        panel-h: 204px;
+        title: root.title;
+        cancel => {
+            root.done();
+        }
+        step(fwd) => {
+            root.go();
+        }
+        // Enter never confirms a deletion on its own: it presses the focused button.
+        enter => {
+            if (root.at == 1) {
+                root.confirm();
+            } else {
+                root.done();
+            }
+        }
+        Para {
+            x: 24px;
+            y: M.top(70px, 14px);
+            width: 392px;
+            text: root.body;
+        }
+
+        no := Btn {
+            x: 440px - 24px - yes.width - 10px - self.width;
+            y: 144px;
+            text: "Cancel";
+            clicked => {
+                root.done();
+            }
+        }
+
+        yes := Btn {
+            x: 440px - 24px - self.width;
+            y: 144px;
+            kind: "danger";
+            text: root.action;
+            clicked => {
+                root.confirm();
+            }
+        }
+    }
+}
+
+export component AddAppDialog inherits Rectangle {
+    callback done();
+    property <int> at: 0;
+    property <bool> ok: app.text != "";
+    init => {
+        app.focus();
+    }
+    function go(i: int, fwd: bool) {
+        root.at = mod(i + 3, 3);
+        if (root.at == 2 && !root.ok) {
+            root.at = fwd ? 0 : 1;
+        }
+        if (root.at == 0) {
+            app.focus();
+        } else if (root.at == 1) {
+            cancel.focus();
+        } else {
+            add.focus();
+        }
+    }
+    function add() {
+        if (root.ok) {
+            Bridge.add-style-app(app.text);
+            root.done();
+        }
+    }
+    Shell {
+        panel-w: 440px;
+        panel-h: 232px;
+        title: "Add an app";
+        cancel => {
+            root.done();
+        }
+        step(fwd) => {
+            root.go(root.at + (fwd ? 1 : -1), fwd);
+        }
+        enter => {
+            root.add();
+        }
+        Para {
+            x: 24px;
+            y: M.top(70px, 14px);
+            width: 392px;
+            text: "Name the app, for example Slack. J.O.T matches it by the name of its window.";
+        }
+
+        app := Field {
+            x: 24px;
+            y: 110px;
+            width: 392px;
+            label: "App name";
+            hint: "App name";
+            accepted(t) => {
+                root.add();
+            }
+            escaped => {
+                root.done();
+            }
+        }
+
+        cancel := Btn {
+            x: 440px - 24px - add.width - 10px - self.width;
+            y: 172px;
+            text: "Cancel";
+            clicked => {
+                root.done();
+            }
+        }
+
+        add := Btn {
+            x: 440px - 24px - self.width;
+            y: 172px;
+            kind: root.ok ? "primary" : "off";
+            enabled: root.ok;
+            text: "Add app";
+            clicked => {
+                root.add();
+            }
+        }
+    }
+}
+
+export component LicencesDialog inherits Rectangle {
+    callback done();
+    init => {
+        close.focus();
+    }
+    Shell {
+        panel-w: 520px;
+        panel-h: 360px;
+        title: "Licences";
+        cancel => {
+            root.done();
+        }
+        step(fwd) => {
+            close.focus();
+        }
+        enter => {
+            root.done();
+        }
+        Scroller {
+            x: 0px;
+            y: 66px;
+            width: 520px;
+            height: 218px;
+            content-height: body.preferred-height + 8px;
+            body := Para {
+                x: 24px;
+                width: 472px;
+                text: "J.O.T is free software under the GNU Affero General Public License, version 3 or later.\n\nThis window is drawn with Slint, which is used here under the GNU General Public License, version 3. Slint is © SixtyFPS GmbH.\n\nThe text is set in Google Sans, © The Google Sans Project Authors, under the SIL Open Font License 1.1 (openfontlicense.org).\n\nYou can read the GNU licences at gnu.org/licenses. The source for this window is in the J.O.T repository, under shells/windows-ui.";
+            }
+        }
+
+        close := Btn {
+            x: 520px - 24px - self.width;
+            y: 300px;
+            kind: "primary";
+            text: "Close";
+            clicked => {
+                root.done();
+            }
+        }
+    }
+}

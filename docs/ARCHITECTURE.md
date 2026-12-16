@@ -26,7 +26,7 @@ A shell captures audio, paints the listening surface, inserts text, and opens th
 | macOS | After the first two | Hotkey. The take is `shells/macos`, the same session as Windows. The menu bar and the on-screen pill attach on a Mac | Focused field | Menu-bar app and a floating pill |
 | iOS | Last | Keyboard microphone | The keyboard's text field | Pill in the keyboard and in our app. Listening state in the Dynamic Island |
 
-Windows uses WinUI 3 and Segoe UI Variable. Android uses Jetpack Compose and the system typeface. Apple shells use SwiftUI and San Francisco, with AppKit only where a menu-bar panel or a hotkey requires it.
+Windows uses Slint with its CPU renderer for the app window and Win32 for the pill. Android uses Jetpack Compose. Both use Google Sans. Apple shells use SwiftUI and San Francisco, with AppKit only where a menu-bar panel or a hotkey requires it.
 
 The listening surface responds on press. The waveform follows the latest microphone level. Motion starts from the current on-screen value so a second press interrupts it. The dictation surface stays small. Settings, history, and meetings live in a separate window.
 

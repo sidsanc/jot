@@ -13,4 +13,4 @@ Eight sheets, light theme, 1:1 (1 px = 1 epx on Windows = 1 dp on Android), with
 | 07-meetings | Starting a meeting, the meeting pill, notes, notes failed, kept audio |
 | 08-model-download | First launch: choose, downloading, verify, ready, and both failures |
 
-Icons drawn in the sheets are stand-ins. Ship Segoe Fluent Icons on Windows and Material Symbols Rounded on Android.
+Icons drawn in the Android sheets are stand-ins; ship Material Symbols Rounded. Text is set in Google Sans: install the two files in `shells/windows-ui/fonts` to see it, or the sheets fall back to Roboto or Segoe UI.

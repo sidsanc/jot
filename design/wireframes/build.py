@@ -12,10 +12,10 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-from tokens_src import LIGHT as C  # noqa: E402
+from tokens_src import DARK, LIGHT as C  # noqa: E402
 
 OUT = Path(__file__).parent
-FONT = "'Segoe UI Variable Text','Segoe UI',Roboto,Arial,sans-serif"
+FONT = "'Google Sans',Roboto,'Segoe UI',Arial,sans-serif"
 MONO = "'Cascadia Mono','Roboto Mono',Consolas,monospace"
 
 ICONS = {
@@ -277,8 +277,47 @@ def pill(s, x, y, kind, words="", h=44, w=None):
     return w
 
 
+def edge_light(s, x, y, w, h, light):
+    """Light round a capsule's edge, as shells/windows/src/pill.rs draws it. `light(u)` gives a colour
+    and a strength for u from 0 to 1, clockwise from the top left shoulder."""
+    r = h / 2
+    straight = w - h
+    total = 2 * straight + 2 * math.pi * r
+
+    def at(u):
+        d = u % 1 * total
+        if d < straight:
+            return x + r + d, y
+        d -= straight
+        if d < math.pi * r:
+            return x + w - r + r * math.sin(d / r), y + r - r * math.cos(d / r)
+        d -= math.pi * r
+        if d < straight:
+            return x + w - r - d, y + h
+        d -= straight
+        return x + r - r * math.sin(d / r), y + r + r * math.cos(d / r)
+
+    n = 72
+    for width, k in ((7, 0.10), (4, 0.22), (1.6, 1)):
+        for i in range(n):
+            colour, strength = light((i + 0.5) / n)
+            if strength > 0.02:
+                (x0, y0), (xm, ym), (x1, y1) = (at((i + j) / n) for j in (0, 0.5, 1.04))
+                s.add(f'<path d="M{x0:.2f} {y0:.2f}L{xm:.2f} {ym:.2f}L{x1:.2f} {y1:.2f}" fill="none" stroke="{colour}" '
+                      f'stroke-width="{width}" stroke-opacity="{strength * k:.2f}"/>')
+
+
+def neon_loop(u):
+    """The four neons as one loop: ember, rose, lilac, amber."""
+    at = u % 1 * 4
+    i, t = int(at), at % 1
+    t = t * t * (3 - 2 * t)
+    a, b = (C[f"neon-{(1, 3, 4, 2)[j % 4]}"] for j in (i, i + 1))
+    return "#" + "".join(f"{round(int(a[k:k + 2], 16) * (1 - t) + int(b[k:k + 2], 16) * t):02X}" for k in (1, 3, 5))
+
+
 def compact(s, x, y, kind):
-    """The Windows dictation pill: 96 x 28, no words, one glyph or the ribbon."""
+    """The Windows dictation pill: 96 x 28, no words. The ribbon, a light on its edge, or one glyph."""
     w, h = 96, 28
     s.add('<g filter="url(#lift)">')
     s.rect(x, y, w, h, GLASS, h / 2, "#FFFFFF", 1, 'fill-opacity="0.92" stroke-opacity="0.14"')
@@ -292,11 +331,22 @@ def compact(s, x, y, kind):
     if kind == "listen":
         ribbon(s, x + 12, cy - 10, 72, 20)
     elif kind == "transcribing":
-        stroke(f"M{x + 16} {cy}h64", "#FFFFFF", 1.5, 0.2)
-        stroke(f"M{cx - 12} {cy}h12", C["neon-3"], 1.5)
-        stroke(f"M{cx} {cy}h12", C["neon-1"], 1.5)
+        def trace(u):
+            along = min((0.4 - u) % 1 / 0.6, 1)
+            return neon_loop(0.75 + 0.75 * min(along * 1.3, 1)), (1 - along) ** 0.8
+        edge_light(s, x, y, w, h, trace)
     elif kind in ("ok", "skipped"):
-        stroke(f"M{cx - 5.5} {cy + 0.2}l4 3.8 7-7.7", C["ok-glass" if kind == "ok" else "warn-glass"], 2)
+        # The light fills the glass: the edge colours washing inwards.
+        four = [C[f"neon-{i}"] for i in (1, 3, 2, 4)] if kind == "ok" else [C["warn-glass"]] * 4
+        s.n_wash = getattr(s, "n_wash", 0) + 1
+        ids = [f"wash{s.n_wash}{i}" for i in "ab"]
+        for gid, (left, right), (y0, y1) in zip(ids, (four[:2], four[2:]), ((0.75, 0.15), (0.05, 0.75))):
+            s.add(f'<defs><linearGradient id="{gid}" x1="0" x2="1"><stop offset="0.1" stop-color="{left}"/><stop offset="0.9" stop-color="{right}"/></linearGradient>'
+                  f'<linearGradient id="{gid}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="{y0}"/>'
+                  f'<stop offset="1" stop-color="#FFFFFF" stop-opacity="{y1}"/></linearGradient>'
+                  f'<mask id="{gid}k" maskUnits="userSpaceOnUse" x="{x}" y="{y}" width="{w}" height="{h}"><rect x="{x}" y="{y}" width="{w}" height="{h}" fill="url(#{gid}m)"/></mask></defs>')
+            s.rect(x, y, w, h, f"url(#{gid})", h / 2, extra=f'mask="url(#{gid}k)"')
+        edge_light(s, x, y, w, h, lambda u: (neon_loop(u) if kind == "ok" else C["warn-glass"], 1))
     elif kind == "held":
         stroke(f"M{cx - 2.7} {cy - 4.4}v-0.1a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2", C["on-glass"], 1.5, 0.55)
         s.rect(cx - 6.2, cy - 2.8, 9, 9, "none", 2, C["on-glass"], 1.5)
@@ -414,7 +464,7 @@ def fold(s, x, y, w, label):
 # ================================================================================
 def sheet_dictation_windows():
     s = Sheet(1600, 1300, "Dictation on Windows: the pill",
-              "Hold F8, speak, release. Every state the app draws, at 1:1.")
+              "Tap F8, speak, tap F8 again. Every state the app draws, at 1:1.")
     # context: a desktop at half scale
     X, Y = 64, 150
     s.rect(X, Y, 720, 405, "#D9DEE8", 10)
@@ -436,22 +486,22 @@ def sheet_dictation_windows():
            "Bottom-centre of the monitor with the focused window, 24 px above the taskbar. It never follows the caret: "
            "that would mean reading other apps, and J.O.T promises not to. It never takes focus or covers the insertion point.", 640)
     s.note(nx, Y + 120, "When it appears",
-           "On key-down, before any audio arrives: the glass appears and the ribbon starts moving at once. A second press while a take is running cancels "
-           "that take and starts a new one; the new pill replaces the old one in place.", 640)
+           "On F8, before any audio arrives: the glass appears and the ribbon starts moving at once. F8 again ends the take. "
+           "Esc cancels it, and nothing is stored.", 640)
     s.note(nx, Y + 230, "How it reads",
-           "Ribbon moving = microphone live. Light gliding along a line = working. Check = typed. Copy icon = click to copy. "
+           "Ribbon moving = microphone live. A line of light tracing the edge = working. The whole pill glowing = typed. Copy icon = click to copy. "
            "There are no words on the pill, so Narrator must announce each state (not built yet).", 640)
     s.note(nx, Y + 340, "Size",
            "96 x 28 in every state. It never grows, so it never covers more of the app underneath.", 640)
 
     rows = [
-        ("Listening", "F8 down", "listen", "The ribbon is moving as soon as the key is down. Its height follows the voice; silence settles it to a calm, low wave."),
-        ("Transcribing", "F8 up, and while cleaning up", "transcribing", "The ribbon becomes a thin line with a band of neon light gliding along it every 1.1 s."),
-        ("Inserted", "Text typed into the field", "ok", "A green check. Leaves after 1.4 s."),
-        ("Inserted, cleanup skipped", "Cleanup failed or timed out", "skipped", "The same check in amber. The resolved transcript was typed."),
+        ("Listening", "F8", "listen", "The ribbon is moving as soon as the key is down. Its height follows the voice; silence settles it to a calm, low wave."),
+        ("Transcribing", "F8 again, and while cleaning up", "transcribing", "The ribbon dissolves and its light moves to the edge: one line, tracing round the pill every 1.5 s, with a tail that fades behind it."),
+        ("Inserted", "Text typed into the field", "ok", "The whole pill glows, then fades away. 0.85 s, plus a 0.38 s fade."),
+        ("Inserted, cleanup skipped", "Cleanup failed or timed out", "skipped", "The same glow in amber, for 1.4 s. The resolved transcript was typed."),
         ("Held for Copy", "Field changed, secure, or unverifiable", "held",
          "Nothing was typed. Click anywhere on the pill or press Ctrl+C to copy. Stays until copied, dismissed (Esc) or replaced by a new take. History waits for the copy."),
-        ("Copied", "Pill clicked, or Ctrl+C", "ok", "Now it is written to history. Leaves after 1.4 s."),
+        ("Copied", "Pill clicked, or Ctrl+C", "ok", "The same glow as Inserted. Now it is written to history."),
         ("Heard nothing", "Empty transcript", "nothing", "Not an error. The line lies flat and dim; nothing inserted or stored. Leaves after 2.4 s."),
     ]
     y0 = 640
@@ -907,10 +957,69 @@ def sheet_model():
 
     X, Y, R, B = card(5, "5. Ready", "")
     s.icon("check", X - 2, Y + 14, 22, C["ok"], 2.2); s.text(X + 26, Y + 30, "Ready", 20, 600)
-    s.para(X, Y + 58, "Small is verified and loaded. Hold F8 in any text field and speak.", R - X, 13.5)
+    s.para(X, Y + 58, "Small is verified and loaded. Tap F8 in any text field and speak.", R - X, 13.5)
     pill(s, X, Y + 130, "listen-empty")
     s.text(X, Y + 196, "This is what you'll see while you talk.", 12.5, 400, C["ink-muted"])
     s.button(R - 120, B - 34, "Open Library", "outline", w=120)
+    return s
+
+
+def live_pane(s, x, y, pal, status, lines, dot=False, tail=""):
+    """The live transcription window at 1:1. Values are from shells/windows/src/live_pane.rs."""
+    s.n_live = getattr(s, "n_live", 0) + 1
+    gid = f"live{s.n_live}"
+    dark = pal is DARK
+    h = 40 + len(lines) * 27 + 66
+    top, low = ("#17121A", "#45201A") if dark else ("#FDFCFC", "#FFDACA")
+    words = (h - 66) / h
+    s.add(f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}" stop-opacity="0.95"/>'
+          f'<stop offset="{words:.3f}" stop-color="{top}" stop-opacity="0.86"/>'
+          f'<stop offset="{(1 + words) / 2:.3f}" stop-color="{low}" stop-opacity="0.48"/>'
+          f'<stop offset="0.97" stop-color="{low}" stop-opacity="0.10"/></linearGradient>'
+          f'<linearGradient id="{gid}e" x1="0" y1="0" x2="0" y2="1"><stop offset="0.4" stop-color="#FFFFFF" stop-opacity="0.12"/>'
+          f'<stop offset="1" stop-color="#FFFFFF" stop-opacity="0.9"/></linearGradient></defs>')
+    s.rect(x, y, 480, h, f"url(#{gid})", 30, f"url(#{gid}e)", 1.2)
+    if dot:
+        s.circle(x + 29, y + 24, 3.5, pal["accent"])
+    s.text(x + (40 if dot else 26), y + 28.5, status, 13, 600, pal["ink"])
+    for i, line in enumerate(lines):
+        last = i == len(lines) - 1 and tail
+        extra = f'<tspan fill="{pal["ink-muted"]}"> {escape(tail)}</tspan>' if last else ""
+        s.add(f'<text x="{x + 26}" y="{y + 60 + i * 27}" font-family="{FONT}" font-size="18" '
+              f'fill="{pal["ink"] if lines[0] != LIVE_EMPTY else pal["ink-muted"]}">{escape(line)}{extra}</text>')
+    return h
+
+
+LIVE_EMPTY = "Your words appear here as you speak."
+
+
+def sheet_live():
+    s = Sheet(1600, 1230, "Live transcription, Windows",
+              "Optional, off by default. The words as they are heard, before cleanup, at 1:1. The app blurs the desktop behind it; a drawing can't.")
+    said = ["so I was thinking we could move the review to Friday", "because the Windows build needs one more day and", "the notes are already in the deck so nobody has"]
+    for x, pal, name in ((64, C, "Light"), (680, DARK, "Dark")):
+        s.text(x, 150, name, 15, 600, C["ink"])
+        gid = f"desk{name}"
+        s.add(f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8FC7CF"/>'
+              f'<stop offset="0.5" stop-color="#E3B9A6"/><stop offset="1" stop-color="#C9763F"/></linearGradient></defs>')
+        s.rect(x, 166, 560, 1000, f"url(#{gid})", 12)
+        y = 206
+        y += live_pane(s, x + 40, y, pal, "Listening", [LIVE_EMPTY], dot=True) + 40
+        y += live_pane(s, x + 40, y, pal, "Listening", said + ["to wait for me to send"], dot=True, tail="them again") + 40
+        y += live_pane(s, x + 40, y, pal, "Cleaning up", said) + 24
+        compact(s, x + 280 - 48, y, "transcribing")
+        y += 28 + 40
+        y += live_pane(s, x + 40, y, pal, "Typed", ["So I was thinking we could move the review to Friday."]) + 24
+        compact(s, x + 280 - 48, y, "ok")
+    nx = 1280
+    for i, (a, b) in enumerate((
+            ("Where it sits", "Above the pill until you drag it. It remembers where you left it, and never takes focus."),
+            ("Glass", "The app window's material turned over: dense behind the words, 95% to 86%, then melting to 10% above a bright lower edge."),
+            ("Words", "Full ink once two passes agree. Muted while they may still change. 18 px on a 27 px line, up to four lines."),
+            ("Status", "Listening, Transcribing, Cleaning up, Typed, Ready to copy, Copied. The ember dot shows only while the microphone is live."),
+            ("What gets typed", "Not these words. The finished take is transcribed again from the start, cleaned up, then typed. The live words are never stored."),
+            ("Without blur", "Solid surface. High contrast uses the Windows system colours."))):
+        s.note(nx, 190 + i * 160, a, b, 264)
     return s
 
 
@@ -923,6 +1032,7 @@ SHEETS = [
     ("06-library-android", sheet_library_android, "The Android Library: History, Dictionary, Cleanup settings, delete-all dialog."),
     ("07-meetings", sheet_meetings, "Meeting pill states and the meeting detail with a notes failure and retry."),
     ("08-model-download", sheet_model, "First-launch speech model download: choose, download, verify, failures, ready."),
+    ("09-live-transcription", sheet_live, "The Windows live transcription window, light and dark, in every stage."),
 ]
 
 

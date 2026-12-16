@@ -1,0 +1,751 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+import { Palette } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import "../fonts/GoogleSans-Regular.ttf";
+import "../fonts/GoogleSans-SemiBold.ttf";
+
+export global Type {
+    in property <string> sans: "Google Sans";
+    in property <string> display: "Google Sans";
+    in property <string> mono: "Cascadia Mono";
+}
+
+// Honours the Windows "Animation effects" switch: with it off nothing slides.
+export global Motion {
+    in property <bool> on: true;
+    out property <duration> lens: on ? 240ms : 0ms;
+    out property <duration> quick: on ? 140ms : 0ms;
+}
+
+export global M {
+    // Top of a text box whose first baseline sits at `bl`, as the wireframes place text.
+    // 0.966 is the ascent of Google Sans.
+    public pure function top(bl: length, size: length) -> length {
+        return bl - size * 0.966;
+    }
+}
+
+// ---- text -------------------------------------------------------------------------------
+
+export component Txt inherits Text {
+    font-family: Type.sans;
+    font-size: 14px;
+    color: Palette.ink;
+    vertical-alignment: top;
+}
+
+export component Title inherits Txt {
+    font-family: Type.display;
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.24px;
+}
+
+export component Readout inherits Txt {
+    font-family: Type.display;
+    font-size: 40px;
+    font-weight: 600;
+    letter-spacing: -0.8px;
+}
+
+export component Heading inherits Txt {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+export component Body inherits Txt {
+    font-size: 15px;
+}
+
+export component BodyStrong inherits Txt {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+export component Label inherits Txt {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+export component Meta inherits Txt {
+    font-size: 13px;
+    color: Palette.ink-muted;
+}
+
+// Numerals. Centred in a line as tall as the 13 px sans text beside them, whatever the mono face.
+export component Num inherits Txt {
+    font-family: Type.mono;
+    font-size: 13px;
+    height: 16.3px;
+    vertical-alignment: center;
+}
+
+// Helper text that wraps: the wireframes' paragraphs.
+export component Para inherits Txt {
+    wrap: word-wrap;
+    color: Palette.ink-muted;
+}
+
+// ---- focus ------------------------------------------------------------------------------
+
+// The 2 px accent ring, 2 px outside the control.
+export component Ring inherits Rectangle {
+    in property <bool> show;
+    in property <length> corner: 8px;
+    visible: root.show;
+    Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-radius: root.corner + 4px;
+        border-width: 2px;
+        border-color: Palette.accent;
+    }
+}
+
+// ---- buttons ----------------------------------------------------------------------------
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    // primary, plain or danger. A disabled button looks the same whatever its kind.
+    in property <string> kind: "plain";
+    in property <bool> enabled: true;
+    callback clicked();
+    forward-focus: fs;
+    property <bool> off: !enabled || kind == "off";
+    property <color> fg: off ? Palette.ink-muted : kind == "primary" ? Palette.on-accent : kind == "danger" ? Palette.danger : Palette.ink;
+    height: 36px;
+    width: row.preferred-width;
+    border-radius: 8px;
+    border-width: kind == "primary" && !off ? 0px : 1px;
+    border-color: off ? Palette.rule : kind == "danger" ? Palette.danger : Palette.fold;
+    background: off ? Palette.surface-sunk : kind == "primary" ? (ta.has-hover || ta.pressed ? Palette.accent-press : Palette.accent) : (ta.pressed ? Palette.rule : ta.has-hover ? Palette.surface-sunk : Palette.surface);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
+    row := HorizontalLayout {
+        padding-left: root.icon != "" ? 14px : 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        alignment: center;
+        if root.icon != "": Rectangle {
+            width: 16px;
+            Icon {
+                d: root.icon;
+                size: 16px;
+                tint: root.fg;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        Txt {
+            text: root.text;
+            font-size: 13px;
+            font-weight: 600;
+            color: root.fg;
+            vertical-alignment: center;
+        }
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        enabled: root.enabled && root.kind != "off";
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled && root.kind != "off";
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    Ring {
+        show: fs.has-focus;
+    }
+}
+
+// A link-weight action: 13 px semibold in the accent text colour.
+export component Link inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Palette.accent-ink;
+    callback clicked();
+    width: t.preferred-width;
+    height: 22px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    t := Txt {
+        text: root.text;
+        font-size: 13px;
+        font-weight: 600;
+        color: root.tint;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    Ring {
+        show: fs.has-focus;
+        corner: 4px;
+    }
+}
+
+// An icon-only button (edit, delete, clear search).
+export component IconBtn inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <color> tint: Palette.ink;
+    in property <length> size: 18px;
+    callback clicked();
+    forward-focus: fs;
+    out property <bool> focused: fs.has-focus;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    background: ta.has-hover ? Palette.surface-sunk.with-alpha(0.7) : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+    Icon {
+        d: root.icon;
+        size: root.size;
+        tint: root.tint;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    Ring {
+        show: fs.has-focus;
+        corner: 6px;
+    }
+}
+
+// ---- inputs -----------------------------------------------------------------------------
+
+export component Field inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <string> hint;
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> error;
+    in property <bool> password;
+    in property <bool> clearable;
+    callback edited(string);
+    callback accepted(string);
+    callback escaped();
+    out property <bool> has-focus: ti.has-focus;
+    forward-focus: ti;
+    height: 36px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.error ? Palette.danger : Palette.fold;
+    background: Palette.surface;
+    if root.icon != "": Icon {
+        d: root.icon;
+        size: 16px;
+        tint: Palette.ink-muted;
+        x: 11px;
+        y: (parent.height - self.height) / 2;
+    }
+    ti := TextInput {
+        x: root.icon != "" ? 36px : 12px;
+        height: 20px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - self.x - (root.clearable && self.text != "" ? 40px : 12px);
+        font-family: Type.sans;
+        font-size: 14px;
+        color: Palette.ink;
+        single-line: true;
+        input-type: root.password ? InputType.password : InputType.text;
+        selection-background-color: Palette.accent-wash;
+        selection-foreground-color: Palette.ink;
+        accessible-label: root.label != "" ? root.label : root.hint;
+        accessible-placeholder-text: root.hint;
+        edited => {
+            root.edited(self.text);
+        }
+        accepted => {
+            root.accepted(self.text);
+        }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.escaped();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if ti.text == "": Txt {
+        x: ti.x;
+        y: (parent.height - self.height) / 2;
+        text: root.hint;
+        color: Palette.ink-muted;
+        font-size: 14px;
+    }
+    if root.clearable && ti.text != "": IconBtn {
+        x: parent.width - self.width - 2px;
+        y: (parent.height - self.height) / 2;
+        width: 32px;
+        height: 32px;
+        icon: Icons.close;
+        size: 16px;
+        label: "Clear";
+        tint: Palette.ink-muted;
+        clicked => {
+            ti.text = "";
+            root.edited("");
+            ti.focus();
+        }
+    }
+    Ring {
+        show: ti.has-focus;
+    }
+}
+
+export component Select inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> index;
+    in property <string> label;
+    callback picked(int);
+    property <int> hot;
+    property <bool> open: popup.is-open;
+    height: 36px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.fold;
+    background: ta.has-hover ? Palette.surface-sunk : Palette.surface;
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.index >= 0 && root.index < root.options.length ? root.options[root.index] : "";
+    function choose(i: int) {
+        root.index = i;
+        root.picked(i);
+        popup.close();
+    }
+    function show() {
+        root.hot = max(root.index, 0);
+        popup.show();
+    }
+    Txt {
+        x: 12px;
+        width: parent.width - 48px;
+        y: (parent.height - self.height) / 2;
+        text: root.index >= 0 && root.index < root.options.length ? root.options[root.index] : "";
+        overflow: elide;
+    }
+
+    Icon {
+        d: Icons.down;
+        size: 16px;
+        tint: Palette.ink-muted;
+        x: parent.width - 28px;
+        y: 10px;
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (root.open) {
+                if (e.text == Key.DownArrow) {
+                    root.hot = min(root.hot + 1, root.options.length - 1);
+                    return accept;
+                }
+                if (e.text == Key.UpArrow) {
+                    root.hot = max(root.hot - 1, 0);
+                    return accept;
+                }
+                if (e.text == Key.Return || e.text == " ") {
+                    root.choose(root.hot);
+                    return accept;
+                }
+                if (e.text == Key.Escape) {
+                    popup.close();
+                    return accept;
+                }
+            } else if (e.text == Key.Return || e.text == " " || e.text == Key.DownArrow) {
+                root.show();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.show();
+        }
+    }
+
+    popup := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: root.width;
+        height: root.options.length * 36px + 8px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Palette.surface;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.fold;
+            VerticalLayout {
+                padding: 4px;
+                for opt[i] in root.options: Rectangle {
+                    height: 36px;
+                    border-radius: 4px;
+                    background: i == root.hot ? Palette.accent-wash : item-ta.has-hover ? Palette.surface-sunk : transparent;
+                    Txt {
+                        x: 8px;
+                        y: (parent.height - self.height) / 2;
+                        text: opt;
+                        font-weight: i == root.index ? 600 : 400;
+                    }
+
+                    item-ta := TouchArea {
+                        clicked => {
+                            root.choose(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ring {
+        show: fs.has-focus;
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> on;
+    in property <string> label;
+    callback toggled(bool);
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    border-width: root.on ? 0px : 1.5px;
+    border-color: Palette.ink-faint;
+    background: root.on ? Palette.accent : Palette.surface;
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => {
+        root.flip();
+    }
+    function flip() {
+        root.on = !root.on;
+        root.toggled(root.on);
+    }
+    knob := Rectangle {
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        y: 4px;
+        x: root.on ? 22px : 4px;
+        background: root.on ? Palette.on-accent : Palette.ink-faint;
+        animate x {
+            duration: Motion.quick;
+            easing: cubic-bezier(0.23, 1, 0.32, 1);
+        }
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                root.flip();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.flip();
+        }
+    }
+
+    Ring {
+        show: fs.has-focus;
+        corner: 11px;
+    }
+}
+
+// The round mark of a radio button. The group around it owns clicks and arrow keys.
+export component RadioDot inherits Rectangle {
+    in property <bool> on;
+    in property <bool> off;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    border-width: 1.5px;
+    border-color: root.on ? Palette.accent-ink : Palette.ink-faint;
+    background: root.off ? Palette.surface-sunk : Palette.surface;
+    if root.on: Rectangle {
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        x: 3.25px;
+        y: 3.25px;
+        background: Palette.accent-ink;
+    }
+}
+
+// ---- tabs -------------------------------------------------------------------------------
+
+export component Tabs inherits Rectangle {
+    in property <[string]> labels;
+    in-out property <int> index;
+    callback picked(int);
+    // The ring is for the keyboard; a click focuses without drawing it.
+    property <bool> clicked-in;
+    height: 28px;
+    accessible-role: tab-list;
+    fs := FocusScope {
+        focus-on-click: false;
+        changed has-focus => {
+            if (!self.has-focus) {
+                root.clicked-in = false;
+            }
+        }
+        key-pressed(e) => {
+            root.clicked-in = false;
+            if (e.text == Key.RightArrow && root.index < root.labels.length - 1) {
+                root.index += 1;
+                root.picked(root.index);
+                return accept;
+            }
+            if (e.text == Key.LeftArrow && root.index > 0) {
+                root.index -= 1;
+                root.picked(root.index);
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 28px;
+        alignment: start;
+        for l[i] in root.labels: Rectangle {
+            width: label.preferred-width;
+            accessible-role: tab;
+            accessible-label: l;
+            accessible-checked: i == root.index;
+            accessible-action-default => {
+                root.index = i;
+                root.picked(i);
+            }
+            label := Txt {
+                y: 0px;
+                text: l;
+                font-weight: i == root.index ? 600 : 400;
+                color: i == root.index ? Palette.ink : Palette.ink-muted;
+            }
+
+            if i == root.index: Rectangle {
+                y: 24px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: Palette.accent-ink;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.index = i;
+                    root.picked(i);
+                    root.clicked-in = true;
+                    fs.focus();
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: Palette.rule;
+    }
+
+    Ring {
+        show: fs.has-focus && !root.clicked-in;
+        corner: 4px;
+        y: -2px;
+        height: 24px + 4px;
+    }
+}
+
+// ---- layout pieces ----------------------------------------------------------------------
+
+export component Rule inherits Rectangle {
+    in property <color> tint: Palette.rule;
+    height: 1px;
+    background: root.tint;
+}
+
+export component KeyCap inherits Rectangle {
+    in property <string> text;
+    width: t.preferred-width + 22px;
+    height: 28px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Palette.fold;
+    background: Palette.surface;
+    Rectangle {
+        x: 5px;
+        y: 27px;
+        width: parent.width - 10px;
+        height: 1px;
+        background: Palette.ink-faint;
+    }
+
+    t := Txt {
+        x: 11px;
+        y: (parent.height - self.height) / 2 - 1px;
+        text: root.text;
+        font-size: 13px;
+        font-weight: 600;
+    }
+}
+
+export component ProgressLine inherits Rectangle {
+    in property <float> fraction;
+    in property <color> tint: Palette.accent-ink;
+    height: 4px;
+    border-radius: 2px;
+    background: Palette.rule;
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width * clamp(root.fraction, 0, 1);
+        height: parent.height;
+        border-radius: 2px;
+        background: root.tint;
+    }
+}
+
+// A one-line notice: icon, words, and one action on the right.
+export component Banner inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <string> sub;
+    in property <string> action;
+    // danger or warn
+    in property <string> tone: "danger";
+    callback clicked();
+    height: 64px;
+    border-radius: 12px;
+    background: root.tone == "danger" ? Palette.danger-wash : Palette.surface-sunk;
+    Icon {
+        d: root.icon;
+        size: 20px;
+        x: 18px;
+        y: 22px;
+        tint: root.tone == "danger" ? Palette.danger : Palette.warn;
+    }
+
+    Txt {
+        x: 52px;
+        y: M.top(28px, 14px);
+        width: parent.width - 52px - btn.width - 32px;
+        text: root.text;
+        font-weight: 600;
+        overflow: elide;
+    }
+
+    Meta {
+        x: 52px;
+        y: M.top(47px, 13px);
+        width: parent.width - 52px - btn.width - 32px;
+        text: root.sub;
+        overflow: elide;
+    }
+
+    btn := Btn {
+        x: parent.width - self.width - 14px;
+        y: 14px;
+        kind: "primary";
+        text: root.action;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A scrolling column with a thin bar. The window's pages scroll; the sidebar doesn't.
+export component Scroller inherits Rectangle {
+    in property <length> content-height;
+    in-out property <length> offset <=> fl.content-y;
+    clip: true;
+    fl := Flickable {
+        content-height: max(root.content-height, root.height);
+        content-width: root.width;
+        interactive: false;
+        @children
+    }
+
+    if root.content-height > root.height + 1px: Rectangle {
+        x: parent.width - 8px;
+        width: 4px;
+        y: 8px + (root.height - 16px - self.height) * (-fl.content-y / max(fl.content-height - root.height, 1px));
+        height: max(32px, (root.height - 16px) * root.height / fl.content-height);
+        border-radius: 2px;
+        background: Palette.ink-faint.with-alpha(0.5);
+    }
+}

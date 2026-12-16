@@ -1,0 +1,608 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+import { Palette } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Txt, Num, Title, Readout, Heading, Label, Meta, Para, Btn, Select, RadioDot, ProgressLine, Banner, Ring, M } from "components.slint";
+import { Bridge } from "bridge.slint";
+import { Pill } from "pill.slint";
+
+// A heading with the line under it, as every setup step starts.
+component Head inherits Rectangle {
+    in property <string> title;
+    in property <string> sub;
+    Title {
+        x: 36px;
+        y: M.top(52px, 24px);
+        text: root.title;
+    }
+
+    if root.sub != "": Para {
+        x: 36px;
+        y: M.top(78px, 14px);
+        text: root.sub;
+    }
+}
+
+// Back and the step's main action, pinned to the bottom right.
+component Foot inherits Rectangle {
+    callback back();
+    in property <string> back-text: "Back";
+    in property <string> action-text;
+    in property <bool> action-on: true;
+    in property <bool> has-back: true;
+    callback action();
+    HorizontalLayout {
+        x: 36px;
+        y: parent.height - 64px;
+        width: parent.width - 72px;
+        height: 36px;
+        alignment: end;
+        spacing: 10px;
+        if root.has-back: Btn {
+            text: root.back-text;
+            clicked => {
+                root.back();
+            }
+        }
+        if root.action-text != "": Btn {
+            kind: root.action-on ? "primary" : "off";
+            enabled: root.action-on;
+            text: root.action-text;
+            clicked => {
+                root.action();
+            }
+        }
+    }
+}
+
+component Fact inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> sub;
+    height: 44px;
+    Icon {
+        d: root.icon;
+        x: 0px;
+        y: 8px;
+        size: 20px;
+        tint: Palette.accent-ink;
+    }
+
+    Txt {
+        x: 42px;
+        y: M.top(18px, 15px);
+        text: root.title;
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+    Txt {
+        x: 42px;
+        y: M.top(40px, 14px);
+        text: root.sub;
+        color: Palette.ink-muted;
+    }
+}
+
+component Welcome inherits Rectangle {
+    Txt {
+        x: 36px;
+        y: M.top(106px, 40px);
+        text: "J.O.T types what you say";
+        font-size: 40px;
+        font-weight: 600;
+    }
+
+    Para {
+        x: 36px;
+        y: M.top(142px, 15px);
+        font-size: 15px;
+        color: Palette.ink;
+        text: "Put the cursor in any text field, tap F8, speak, and tap F8 again. Your\nwords are typed there.";
+    }
+
+    Fact {
+        x: 36px;
+        y: 236px;
+        icon: Icons.mic;
+        title: "Speech runs on this PC";
+        sub: "Audio from a take is dropped when the take ends.";
+    }
+
+    Fact {
+        x: 36px;
+        y: 312px;
+        icon: Icons.lock;
+        title: "Your history stays here";
+        sub: "It is saved in your Windows account's app folder and nowhere else.";
+    }
+
+    Fact {
+        x: 36px;
+        y: 388px;
+        icon: Icons.style;
+        title: "Cleanup is off";
+        sub: "Nothing is sent anywhere unless you turn it on in Settings.";
+    }
+
+    Meta {
+        x: 36px;
+        y: M.top(parent.height - 41px, 13px);
+        text: "Takes one download of up to 488 MB.";
+    }
+
+    Foot {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        has-back: false;
+        action-text: "Set up J.O.T";
+        action => {
+            Bridge.go-setup(1);
+        }
+    }
+}
+
+component Microphone inherits Rectangle {
+    property <bool> blocked: Bridge.mic-access == 1;
+    Head {
+        title: "Choose a microphone";
+        sub: "It is open only while you dictate, between one tap of F8 and the next.";
+    }
+
+    if root.blocked: Rectangle {
+        Banner {
+            x: 36px;
+            y: 116px;
+            width: parent.width - 72px;
+            icon: Icons.mic;
+            text: "Microphone is off for J.O.T";
+            sub: "Turn on “Let desktop apps access your microphone” in Windows.";
+            action: "Open settings";
+            clicked => {
+                Bridge.open-mic-settings();
+            }
+        }
+
+        Para {
+            x: 36px;
+            y: M.top(218px, 14px);
+            text: "This page updates by itself when the microphone is on.";
+        }
+    }
+    if !root.blocked: Rectangle {
+        Label {
+            x: 36px;
+            y: M.top(134px, 13px);
+            text: "Microphone";
+            color: Palette.ink;
+        }
+
+        Select {
+            x: 36px;
+            y: 145px;
+            width: 420px;
+            label: "Microphone";
+            options: Bridge.microphones;
+            index: Bridge.microphone;
+            picked(i) => {
+                Bridge.setup-microphone(i);
+            }
+        }
+
+        Label {
+            x: 36px;
+            y: M.top(226px, 13px);
+            text: "Say something";
+            color: Palette.ink;
+        }
+
+        Rectangle {
+            x: 36px;
+            y: 238px;
+            width: 420px;
+            height: 120px;
+            border-radius: 12px;
+            background: Palette.surface-sunk;
+            border-width: 1px;
+            border-color: Palette.rule;
+            accessible-role: text;
+            accessible-label: "Microphone level";
+            Pill {
+                x: (parent.width - self.width) / 2;
+                y: 46px;
+                kind: "listen";
+            }
+        }
+
+        Meta {
+            x: 36px;
+            y: M.top(380px, 13px);
+            text: "The line moves with your voice. This is the pill you'll see while you talk.";
+        }
+    }
+    Foot {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        action-text: "Continue";
+        action-on: !root.blocked;
+        back => {
+            Bridge.go-setup(0);
+        }
+        action => {
+            Bridge.go-setup(2);
+        }
+    }
+}
+
+component Model inherits Rectangle {
+    property <int> state: Bridge.dl-state;
+    property <bool> bar-warn: root.state == 3;
+
+    // ---- choose
+    if root.state == 0: Rectangle {
+        Head {
+            title: "Download a speech model";
+            sub: "Speech is recognised on this PC. You need one model before you can dictate.";
+        }
+
+        models-fs := FocusScope {
+            x: 0px;
+            y: 116px;
+            width: parent.width;
+            height: Bridge.setup-models.length * 68px;
+            accessible-role: list;
+            accessible-label: "Speech models";
+            key-pressed(e) => {
+                if (e.text == Key.DownArrow) {
+                    Bridge.pick-setup-model(min(Bridge.setup-model + 1, Bridge.setup-models.length - 1));
+                    return accept;
+                }
+                if (e.text == Key.UpArrow) {
+                    Bridge.pick-setup-model(max(Bridge.setup-model - 1, 0));
+                    return accept;
+                }
+                return reject;
+            }
+
+            for m[i] in Bridge.setup-models: Rectangle {
+                x: 36px;
+                y: i * 68px;
+                width: parent.width - 72px;
+                height: 60px;
+                border-radius: 12px;
+                background: m.picked ? Palette.accent-wash : transparent;
+                accessible-role: radio-button;
+                accessible-label: m.name + ", " + m.blurb + ", " + m.right;
+                accessible-checked: m.picked;
+                accessible-action-default => {
+                    Bridge.pick-setup-model(i);
+                }
+                Ring {
+                    show: models-fs.has-focus && m.picked;
+                    corner: 12px;
+                }
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        models-fs.focus();
+                        Bridge.pick-setup-model(i);
+                    }
+                }
+
+                RadioDot {
+                    x: 16px;
+                    y: 22px;
+                    on: m.picked;
+                }
+
+                Txt {
+                    x: 40px;
+                    y: M.top(26px, 15px);
+                    text: m.name;
+                    font-size: 15px;
+                    font-weight: 600;
+                }
+
+                Meta {
+                    x: 40px;
+                    y: M.top(46px, 13px);
+                    text: m.blurb;
+                }
+
+                Num {
+                    x: parent.width - 20px - self.width;
+                    y: M.top(35px, 13px);
+                    text: m.right;
+                }
+            }
+        }
+
+        Meta {
+            x: 36px;
+            y: M.top(348px, 13px);
+            text: "J.O.T checks the file's SHA-256 before it loads it. You can change the model later.";
+        }
+
+        Foot {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            action-text: Bridge.download-label;
+            back => {
+                Bridge.go-setup(1);
+            }
+            action => {
+                Bridge.start-download();
+            }
+        }
+    }
+
+    // ---- downloading, checking, stopped, done
+    if root.state == 1 || root.state == 2 || root.state == 3 || root.state == 5: Rectangle {
+        Head {
+            title: root.state == 1 ? "Downloading " + Bridge.dl-model : root.state == 2 ? "Checking " + Bridge.dl-model : root.state == 3 ? "Download stopped" : Bridge.dl-model + " is ready";
+        }
+
+        Readout {
+            x: 36px;
+            y: M.top(170px, 40px);
+            text: Bridge.dl-percent;
+        }
+
+        Num {
+            x: parent.width - 36px - self.width;
+            y: M.top(170px, 13px);
+            text: Bridge.dl-sizes;
+            color: Palette.ink-muted;
+        }
+
+        ProgressLine {
+            x: 36px;
+            y: 206px;
+            width: parent.width - 72px;
+            fraction: Bridge.dl-fraction;
+            tint: root.bar-warn ? Palette.warn : Palette.accent-ink;
+            accessible-role: progress-indicator;
+            accessible-label: "Download progress";
+            accessible-value: Bridge.dl-percent;
+        }
+
+        if root.state == 1: Rectangle {
+            Para {
+                x: 36px;
+                y: M.top(240px, 14px);
+                text: Bridge.dl-eta;
+            }
+
+            Para {
+                x: 36px;
+                y: M.top(262px, 14px);
+                text: "You can close this window. The download carries on in the tray.";
+            }
+        }
+        if root.state == 2: Para {
+            x: 36px;
+            y: M.top(240px, 14px);
+            text: "Checking the file's SHA-256 before it is loaded.";
+        }
+        if root.state == 3: Para {
+            x: 36px;
+            y: M.top(240px, 14px);
+            color: Palette.ink;
+            text: "The connection dropped. What's downloaded is kept, and Resume carries on from there.";
+        }
+        if root.state == 5: Para {
+            x: 36px;
+            y: M.top(240px, 14px);
+            text: "The file matched its published SHA-256.";
+        }
+        Foot {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            back-text: root.state == 3 ? "Choose another model" : "Cancel download";
+            has-back: root.state != 5 && root.state != 2;
+            action-text: root.state == 3 ? "Resume" : "Continue";
+            action-on: root.state == 3 || root.state == 5;
+            back => {
+                Bridge.cancel-download();
+            }
+            action => {
+                if (root.state == 3) {
+                    Bridge.resume-download();
+                } else {
+                    Bridge.go-setup(3);
+                }
+            }
+        }
+    }
+
+    // ---- the file didn't match
+    if root.state == 4: Rectangle {
+        Head {
+            title: "The file didn't match";
+        }
+
+        Txt {
+            x: 36px;
+            y: M.top(80px, 14px);
+            text: "Its SHA-256 differs from the published value, so J.O.T deleted it and won't load it.";
+        }
+
+        Txt {
+            x: 36px;
+            y: M.top(100px, 14px);
+            text: "The download may have been corrupted or changed on the way.";
+        }
+
+        Label {
+            x: 36px;
+            y: M.top(162px, 13px);
+            text: "Expected";
+            color: Palette.ink-muted;
+        }
+
+        Num {
+            x: 126px;
+            y: M.top(162px, 13px);
+            text: Bridge.dl-expected;
+        }
+
+        Label {
+            x: 36px;
+            y: M.top(188px, 13px);
+            text: "Received";
+            color: Palette.ink-muted;
+        }
+
+        Num {
+            x: 126px;
+            y: M.top(188px, 13px);
+            text: Bridge.dl-received;
+            color: Palette.danger;
+        }
+
+        Foot {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            back-text: "Choose another model";
+            action-text: "Download again";
+            back => {
+                Bridge.cancel-download();
+            }
+            action => {
+                Bridge.start-download();
+            }
+        }
+    }
+}
+
+component TryIt inherits Rectangle {
+    Head {
+        title: "Try it";
+        sub: "Click in the box, tap F8, say a sentence, and tap F8 again.";
+    }
+
+    Rectangle {
+        x: 36px;
+        y: 116px;
+        width: parent.width - 72px;
+        height: 150px;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Palette.fold;
+        background: Palette.surface;
+        Ring {
+            show: box.has-focus;
+            corner: 12px;
+        }
+
+        box := TextInput {
+            x: 18px;
+            y: 14px;
+            width: parent.width - 36px;
+            height: parent.height - 28px;
+            text <=> Bridge.try-text;
+            wrap: word-wrap;
+            single-line: false;
+            font-size: 15px;
+            color: Palette.ink;
+            selection-background-color: Palette.accent-wash;
+            selection-foreground-color: Palette.ink;
+            accessible-role: text-input;
+            accessible-label: "Try it box. Nothing in this box is saved.";
+            key-pressed(e) => {
+                if (e.text == Key.F8) {
+                    Bridge.try-take();
+                    return accept;
+                }
+                return reject;
+            }
+        }
+    }
+
+    Meta {
+        x: 36px;
+        y: M.top(292px, 13px);
+        text: "Nothing in this box is saved.";
+    }
+
+    for p[i] in [["listen", "Listening"], ["working", "Working"], ["typed", "Typed"], ["held", "Click to copy"]]: Rectangle {
+        x: 36px + i * 186px;
+        y: 348px;
+        width: 96px;
+        height: 60px;
+        Pill {
+            y: 0px;
+            kind: p[0];
+        }
+
+        Label {
+            x: 0px;
+            y: M.top(52px, 13px);
+            text: p[1];
+            color: Palette.ink;
+        }
+    }
+
+    Para {
+        x: 36px;
+        y: M.top(446px, 14px);
+        text: "If J.O.T can't type into a field, the pill keeps your words. Click it to copy them.";
+    }
+
+    Para {
+        x: 36px;
+        y: M.top(492px, 14px);
+        text: "Closing this window doesn't quit J.O.T. It stays in the tray, ready for F8.";
+    }
+
+    Foot {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        action-text: "Open J.O.T";
+        back => {
+            Bridge.go-setup(2);
+        }
+        action => {
+            Bridge.finish-setup();
+        }
+    }
+}
+
+export component SetupPage inherits Rectangle {
+    if Bridge.setup-step == 0: Welcome {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+    }
+    if Bridge.setup-step == 1: Microphone {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+    }
+    if Bridge.setup-step == 2: Model {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+    }
+    if Bridge.setup-step == 3: TryIt {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+    }
+}

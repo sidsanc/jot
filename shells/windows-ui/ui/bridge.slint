@@ -1,0 +1,234 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+// Everything the pages show, and everything they ask for. Rust fills the properties from an
+// `AppBackend` and answers the callbacks; the .slint files hold only how things look and move.
+
+// kind 0 is a day heading (`gap` when it isn't the first), kind 1 is a take. `index` counts takes only.
+export struct TakeRow {
+    kind: int,
+    gap: bool,
+    label: string,
+    index: int,
+    time: string,
+    app: string,
+    dur: string,
+    stamp: string,
+    text: string,
+}
+
+export struct SnipRow {
+    phrase: string,
+    text: string,
+}
+
+export struct StyleRow {
+    app: string,
+    style: int,
+    note: string,
+}
+
+export struct ModelRow {
+    name: string,
+    blurb: string,
+    right: string,
+    picked: bool,
+    action: bool,
+}
+
+export struct MeetRow {
+    title: string,
+    when: string,
+    duration: string,
+}
+
+export struct NoteRow {
+    heading: string,
+    lines: [string],
+}
+
+export struct LineRow {
+    at: string,
+    text: string,
+}
+
+export global Glass {
+    // The window's background, baked in Rust. See glass.rs.
+    in property <image> backdrop;
+    in property <image> field;
+    in property <image> lens-shadow;
+    in property <image> lens-edge;
+    // No glass: Windows transparency is off, battery saver is on, high contrast is on, or Acrylic blur is off.
+    in property <bool> solid;
+    // Windows is blurring the desktop behind the window, and `backdrop` is see-through over it.
+    in property <bool> acrylic;
+}
+
+// The pill's ribbon, drawn as paths that Rust recomputes while a page that shows it is open.
+export global Ribbon {
+    in property <string> line1;
+    in property <string> line2;
+    in property <string> line3;
+    in property <string> line4;
+    in property <string> fill1;
+    in property <string> fill2;
+    in property <string> fill3;
+    in property <string> fill4;
+}
+
+export global Bridge {
+    // ---- where we are
+    in property <int> page;
+    in property <int> setup-step;
+    in property <int> settings-tab;
+    in property <bool> maximised;
+    in property <bool> compact;
+    callback go(int);
+    callback go-setup(int);
+    callback go-settings-tab(int);
+    callback drag-window();
+    callback resize-window(int);
+    callback minimise();
+    callback toggle-maximise();
+    callback close-window();
+    callback resized(length, length);
+    // Windows changed a setting the window follows.
+    callback system-changed();
+
+    // ---- bottom of the sidebar
+    in property <string> status-head;
+    in property <string> status-sub;
+    // 0 ok, 1 danger, 2 warn
+    in property <int> status-tone;
+    in property <string> sends-to;
+
+    // ---- History
+    in property <[TakeRow]> takes;
+    in property <int> take-count;
+    in property <int> selected-take;
+    in property <string> words-today;
+    in property <string> takes-today;
+    in property <string> query;
+    // 0 none, 1 microphone off, 2 no model
+    in property <int> dictation-problem;
+    callback search(string);
+    callback select-take(int);
+    callback copy-take(int);
+    callback delete-take(int);
+    callback banner-action();
+
+    // ---- Dictionary
+    in property <[string]> words;
+    callback add-word(string);
+    callback rename-word(int, string);
+    callback delete-word(int);
+
+    // ---- Snippets
+    in property <[SnipRow]> snippets;
+    // "", "empty" or "taken"
+    in property <string> snippet-error;
+    callback check-snippet(int, string);
+    callback save-snippet(int, string, string);
+    callback delete-snippet(int);
+
+    // ---- Styles
+    in property <[StyleRow]> styles;
+    in property <[string]> style-names;
+    in property <bool> cleanup-off;
+    callback set-style(int, int);
+    callback add-style-app(string);
+
+    // ---- Meetings
+    in property <[MeetRow]> meetings;
+    in property <int> selected-meeting;
+    in property <bool> recording;
+    in property <string> rec-elapsed;
+    in property <string> rec-mic;
+    in property <string> rec-started;
+    in property <bool> rec-paused;
+    in property <string> meeting-title;
+    in property <string> meeting-range;
+    in property <[NoteRow]> notes;
+    in property <bool> notes-failed;
+    in property <[LineRow]> transcript;
+    in property <string> audio-size;
+    in property <int> meeting-tab;
+    callback select-meeting(int);
+    callback set-meeting-tab(int);
+    callback start-meeting();
+    callback stop-meeting();
+    callback pause-meeting();
+    callback retry-notes();
+    callback copy-notes();
+    callback delete-audio();
+
+    // ---- Settings: Dictation
+    in property <string> hotkey;
+    in property <[string]> hotkey-keys;
+    in property <[string]> microphones;
+    in property <int> microphone;
+    in property <bool> start-with-windows;
+    in property <int> appearance;
+    in property <bool> acrylic-blur;
+    in property <string> version;
+    callback set-microphone(int);
+    callback set-start-with-windows(bool);
+    callback set-appearance(int);
+    callback set-acrylic-blur(bool);
+    // Hotkey dialog
+    in property <[string]> hk-keys;
+    in property <bool> hk-valid;
+    in property <bool> hk-taken;
+    in property <string> hk-label;
+    callback hk-begin();
+    callback hk-press(string, bool, bool, bool);
+    callback hk-save();
+
+    // ---- Settings: Cleanup
+    // The radio that is picked: 0 off, 1 cloud, 2 own server. Cleanup is on only after a check passes.
+    in property <int> cleanup-choice;
+    in property <bool> cleanup-on;
+    in property <[string]> providers;
+    in property <int> provider;
+    in property <bool> cleanup-key-saved;
+    in property <bool> cleanup-refused;
+    in property <string> server;
+    callback set-cleanup-mode(int);
+    callback check-cleanup(int, int, string);
+    callback remove-cleanup-key();
+
+    // ---- Settings: Speech model, Privacy
+    in property <[ModelRow]> models;
+    in property <string> privacy-history;
+    in property <string> privacy-audio;
+    in property <string> privacy-history-count;
+    in property <string> privacy-audio-count;
+    callback pick-model(int);
+    callback wipe(int);
+    callback open-data-folder();
+
+    // ---- Setup
+    in property <[ModelRow]> setup-models;
+    in property <int> setup-model;
+    in property <string> mic-state;
+    // 0 allowed, 1 blocked
+    in property <int> mic-access;
+    // 0 idle, 1 downloading, 2 checking, 3 stopped, 4 mismatch, 5 done
+    in property <int> dl-state;
+    in property <string> dl-model;
+    in property <string> dl-percent;
+    in property <float> dl-fraction;
+    in property <string> dl-sizes;
+    in property <string> dl-eta;
+    in property <string> dl-expected;
+    in property <string> dl-received;
+    in property <string> download-label;
+    in-out property <string> try-text;
+    callback pick-setup-model(int);
+    callback setup-microphone(int);
+    callback start-download();
+    callback cancel-download();
+    callback resume-download();
+    callback finish-setup();
+    callback open-mic-settings();
+    callback try-take();
+    callback copy-text(string);
+}

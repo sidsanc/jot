@@ -1,0 +1,136 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+import { Palette } from "theme.slint";
+import { Ribbon } from "bridge.slint";
+
+// The F8 pill at 1:1, as the setup and empty pages show it. This is a picture of the pill, not
+// the pill: the real one lives in shells/windows. Neon appears only here.
+export component Pill inherits Rectangle {
+    // listen, working, typed, held or nothing
+    in property <string> kind: "listen";
+    property <bool> lit: root.kind == "working" || root.kind == "typed";
+    width: 96px;
+    height: 28px;
+    Rectangle {
+        background: #141016EB;
+        border-radius: 14px;
+        border-width: root.lit ? 0px : 1px;
+        border-color: #FFFFFF24;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #14162829;
+    }
+
+    if root.kind == "listen": Rectangle {
+        x: 12px;
+        y: 4px;
+        width: 72px;
+        height: 20px;
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 72;
+            viewbox-height: 20;
+            commands: Ribbon.fill1;
+            fill: Palette.neon-1.with-alpha(0.18);
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 72;
+            viewbox-height: 20;
+            commands: Ribbon.fill2;
+            fill: Palette.neon-2.with-alpha(0.18);
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 72;
+            viewbox-height: 20;
+            commands: Ribbon.fill3;
+            fill: Palette.neon-3.with-alpha(0.18);
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 72;
+            viewbox-height: 20;
+            commands: Ribbon.fill4;
+            fill: Palette.neon-4.with-alpha(0.18);
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 72;
+            viewbox-height: 20;
+            commands: Ribbon.line1;
+            stroke: Palette.neon-1;
+            stroke-width: 1.6px;
+            stroke-line-cap: round;
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 72;
+            viewbox-height: 20;
+            commands: Ribbon.line2;
+            stroke: Palette.neon-2;
+            stroke-width: 1.6px;
+            stroke-line-cap: round;
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 72;
+            viewbox-height: 20;
+            commands: Ribbon.line3;
+            stroke: Palette.neon-3;
+            stroke-width: 1.6px;
+            stroke-line-cap: round;
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 72;
+            viewbox-height: 20;
+            commands: Ribbon.line4;
+            stroke: Palette.neon-4;
+            stroke-width: 1.6px;
+            stroke-line-cap: round;
+        }
+    }
+    // Frames of the real pill, with 14 px round it for the glow. To redraw them, run the ignored
+    // `preview` test in shells/windows/src/pill.rs (transcribing-2 and inserted-2, at 2x).
+    if root.lit: Image {
+        x: -14px;
+        y: -14px;
+        width: 124px;
+        height: 56px;
+        source: root.kind == "working" ? @image-url("pill/working.png") : @image-url("pill/typed.png");
+    }
+    if root.kind == "held": Path {
+        width: 96px;
+        height: 28px;
+        viewbox-width: 96;
+        viewbox-height: 28;
+        commands: "M45.3 9.6v-0.1a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2M43.8 11.2h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z";
+        stroke: Palette.on-glass;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+    if root.kind == "nothing": Rectangle {
+        x: 28px;
+        y: 13.1px;
+        width: 40px;
+        height: 1.75px;
+        border-radius: 1px;
+        background: Palette.on-glass-muted.with-alpha(0.45);
+    }
+}
