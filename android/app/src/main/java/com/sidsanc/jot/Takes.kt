@@ -14,6 +14,7 @@ internal interface Takes {
     /** Newest first. Compose watches it. */
     val all: List<Take>
     fun delete(id: Long)
+    fun clear()
 }
 
 /** Made-up takes for building the screens. Nobody dictated them. */
@@ -29,11 +30,14 @@ internal class SampleTakes(today: LocalDate = LocalDate.now()) : Takes {
     override fun delete(id: Long) {
         all.removeAll { it.id == id }
     }
+
+    override fun clear() = all.clear()
 }
 
 internal object NoTakes : Takes {
     override val all = emptyList<Take>()
     override fun delete(id: Long) = Unit
+    override fun clear() = Unit
 }
 
 /** Takes whose words or app contain [query], whatever the case. */

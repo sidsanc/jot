@@ -3,7 +3,6 @@ package com.sidsanc.jot
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -121,16 +120,6 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
         }
         if (surface == TakeSurface.Failed && trouble == Trouble.Language) openVoiceSettings()
         settle.run()
-    }
-
-    private fun openVoiceSettings() {
-        for (page in listOf(Settings.ACTION_VOICE_INPUT_SETTINGS, Settings.ACTION_SETTINGS)) {
-            try {
-                return startActivity(Intent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: ActivityNotFoundException) {
-                // Not every phone has the first page.
-            }
-        }
     }
 
     override fun onDiscard() {

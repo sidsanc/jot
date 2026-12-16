@@ -2,6 +2,10 @@
 
 package com.sidsanc.jot
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.speech.SpeechRecognizer
 
 /**
@@ -56,6 +60,17 @@ internal enum class Trouble(val title: Int, val action: Int) {
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> Language
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> Connection
             else -> Other
+        }
+    }
+}
+
+/** The phone's own page for its speech service, or its settings if it has no such page. */
+internal fun Context.openVoiceSettings() {
+    for (page in listOf(Settings.ACTION_VOICE_INPUT_SETTINGS, Settings.ACTION_SETTINGS)) {
+        try {
+            return startActivity(Intent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+            // Not every phone has the first one.
         }
     }
 }
