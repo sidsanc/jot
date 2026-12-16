@@ -3,10 +3,16 @@
 package com.sidsanc.jot
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.provider.Settings
+import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
+import org.xmlpull.v1.XmlPullParser
 
 /**
  * What has been said in one take. The phone's speech service ends at every
@@ -64,13 +70,41 @@ internal enum class Trouble(val title: Int, val action: Int) {
     }
 }
 
-/** The phone's own page for its speech service, or its settings if it has no such page. */
+/**
+ * Opens the settings of the phone's speech service, where its languages are. Google's services keep that page to
+ * themselves, and then the app info has to do. Android's own "voice input" page is about the assistant, so it isn't used.
+ */
 internal fun Context.openVoiceSettings() {
-    for (page in listOf(Settings.ACTION_VOICE_INPUT_SETTINGS, Settings.ACTION_SETTINGS)) {
+    val service = speechService()
+    val pages = listOfNotNull(
+        service?.let(::settingsOf)?.let { Intent(Intent.ACTION_MAIN).setComponent(it) },
+        service?.let { Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", it.packageName, null)) },
+        Intent(Settings.ACTION_SETTINGS),
+    )
+    for (page in pages) {
         try {
-            return startActivity(Intent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
-            // Not every phone has the first one.
+            // Try the next one.
+        } catch (_: SecurityException) {
+            // The service keeps this page to itself.
         }
     }
 }
+
+/** The service behind SpeechRecognizer, if it is installed. Android has no public name for this setting. */
+private fun Context.speechService(): ServiceInfo? = try {
+    Settings.Secure.getString(contentResolver, "voice_recognition_service")?.let(ComponentName::unflattenFromString)
+        ?.let { packageManager.getServiceInfo(it, PackageManager.GET_META_DATA) }
+} catch (_: SecurityException) {
+    null
+} catch (_: PackageManager.NameNotFoundException) {
+    null
+}
+
+/** The settings page [service] declares, if it declares one. */
+private fun Context.settingsOf(service: ServiceInfo): ComponentName? =
+    service.loadXmlMetaData(packageManager, RecognitionService.SERVICE_META_DATA)?.use { xml ->
+        while (xml.next() != XmlPullParser.START_TAG) if (xml.eventType == XmlPullParser.END_DOCUMENT) return null
+        xml.getAttributeValue("http://schemas.android.com/apk/res/android", "settingsActivity")?.let { ComponentName.createRelative(service.packageName, it) }
+    }

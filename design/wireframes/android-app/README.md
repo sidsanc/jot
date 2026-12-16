@@ -325,7 +325,7 @@ Also built: setup, History, Dictionary, Snippets, Meetings, Settings, Privacy, L
 - **Meetings shows sample meetings** in debug builds and none in others, through the `Meetings` interface in `Meetings.kt`. The list, notes, transcript, Retry notes, renaming and deleting work on them. New meeting lists where the sound can come from, and each way says it isn't built. 32, 35 and 37 wait for a recorder, because a page that looks like it records must record. Save to Drive waits for Drive.
 - **The engine's `Meeting` has less than the page shows.** It needs a name, a start time, a length and a time for each line of the transcript.
 - **Privacy says that J.O.T doesn't save recordings.** That has to change when meetings can be recorded.
-- **Speech in Settings opens the wrong page.** On stock Android 17 it is Default digital assistant app. The pill for a missing language uses the same link.
+- **Speech in Settings** opens the page that the phone's speech service declares for itself. Google's two services don't let other apps open theirs, so there it is the service's app info. The pill for a missing language uses the same link, and app info can't add a language.
 
 **Not built:**
 
