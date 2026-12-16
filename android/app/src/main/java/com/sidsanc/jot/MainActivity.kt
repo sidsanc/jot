@@ -6,16 +6,19 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,9 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.sidsanc.jot.ui.Access
+import com.sidsanc.jot.ui.Appearance
 import com.sidsanc.jot.ui.FieldGround
 import com.sidsanc.jot.ui.JotTheme
 import com.sidsanc.jot.ui.Library
+import com.sidsanc.jot.ui.SettingsActions
 import com.sidsanc.jot.ui.Setup
 import com.sidsanc.jot.ui.SetupActions
 import com.sidsanc.jot.ui.Step
@@ -42,6 +48,7 @@ class MainActivity : ComponentActivity() {
     /** The setup page on show, or null once the app is open. */
     private var step by mutableStateOf<Step?>(null)
     private var access by mutableStateOf(Access(microphone = false, typing = false))
+    private var appearance by mutableStateOf(Appearance.Phone)
     private var refused by mutableStateOf(false)
     private val requestMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         refused = !granted
@@ -62,9 +69,22 @@ class MainActivity : ComponentActivity() {
         }
         val sample = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         val takes = if (sample) samples else NoTakes
+        val books = if (sample) sampleBooks else ownBooks
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        appearance = prefs().getString(KEY_APPEARANCE, null)?.let { saved -> Appearance.entries.find { it.name == saved } } ?: Appearance.Phone
         val sideloaded = sideloaded()
         setContent {
-            JotTheme {
+            val dark = when (appearance) {
+                Appearance.Phone -> isSystemInDarkTheme()
+                Appearance.Light -> false
+                Appearance.Dark -> true
+            }
+            // The clock and icons in the status bar follow J.O.T's theme, which may not be the phone's.
+            LaunchedEffect(dark) {
+                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(bars, bars)
+            }
+            JotTheme(dark) {
                 FieldGround {
                     Box(
                         Modifier.align(Alignment.TopCenter).fillMaxHeight().widthIn(max = 656.dp)
@@ -73,7 +93,15 @@ class MainActivity : ComponentActivity() {
                         val now = step
                         BackHandler(now?.before() != null) { step = now?.before() }
                         if (now == null) {
-                            Library(takes, sample, access, turnOnTyping = { step = Step.Disclosure }, openAppSettings = ::openAppSettings)
+                            Library(
+                                takes, books, sample, access,
+                                SettingsActions(
+                                    version, appearance, ::chooseAppearance,
+                                    openTyping = { if (access.typing) actions.openAccessibilitySettings() else step = Step.Disclosure },
+                                    openSpeech = ::openVoiceSettings,
+                                ),
+                                turnOnTyping = { step = Step.Disclosure }, openAppSettings = ::openAppSettings,
+                            )
                         } else {
                             Setup(now, access, refused, sideloaded, actions)
                         }
@@ -118,6 +146,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun chooseAppearance(choice: Appearance) {
+        appearance = choice
+        prefs().edit().putString(KEY_APPEARANCE, choice.name).apply()
+    }
+
     private fun openAppSettings() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     }
@@ -141,10 +174,13 @@ class MainActivity : ComponentActivity() {
         const val PREFS = "jot"
         const val KEY_DISCLOSED = "disclosed"
         private const val KEY_SET_UP = "set_up"
+        private const val KEY_APPEARANCE = "appearance"
         private const val STEP = "step"
         private const val REFUSED = "refused"
 
         /** Kept through a rotation, gone with the process. */
         private val samples by lazy { SampleTakes() }
+        private val sampleBooks by lazy { sampleBooks() }
+        private val ownBooks by lazy { MemoryBooks() }
     }
 }

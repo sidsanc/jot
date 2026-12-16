@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.sidsanc.jot.Books
 import com.sidsanc.jot.R
 import com.sidsanc.jot.Takes
 
@@ -53,20 +54,36 @@ internal enum class Destination(val label: Int, val glyph: Glyph) {
 /** The app after setup: a page on glass, and five destinations under it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Library(takes: Takes, sample: Boolean, access: Access, turnOnTyping: () -> Unit, openAppSettings: () -> Unit) {
+internal fun Library(
+    takes: Takes,
+    books: Books,
+    sample: Boolean,
+    access: Access,
+    settings: SettingsActions,
+    turnOnTyping: () -> Unit,
+    openAppSettings: () -> Unit,
+) {
     var at by rememberSaveable { mutableStateOf(Destination.History) }
+    var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
     BackHandler(at != Destination.History) { at = Destination.History }
+    BackHandler(at == Destination.Settings && page != SettingsPage.Main) { page = SettingsPage.Main }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Pane(Modifier.weight(1f)) {
             when (at) {
                 Destination.History -> History(takes, sample, access, turnOnTyping, openAppSettings)
-                else -> Column(Modifier.padding(20.dp)) {
+                Destination.Dictionary -> Dictionary(books, sample)
+                Destination.Snippets -> Snippets(books, sample)
+                Destination.Settings -> Settings(page, { page = it }, access, takes, books, settings)
+                Destination.Meetings -> Column(Modifier.padding(20.dp)) {
                     Words(stringResource(at.label), Type.title, Modifier.padding(vertical = 5.dp).semantics { heading() })
                     Words(stringResource(R.string.not_built), Type.small, colour = LocalColours.current.muted)
                 }
             }
         }
-        if (!WindowInsets.isImeVisible) NavigationBar(at) { at = it }
+        if (!WindowInsets.isImeVisible) NavigationBar(at) {
+            at = it
+            page = SettingsPage.Main
+        }
     }
 }
 
