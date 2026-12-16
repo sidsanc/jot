@@ -57,6 +57,9 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
         syncPillToField()
     }
 
+    /** A field can go away just after the event that announced the change, with no event of its own. */
+    private val lookAgain = Runnable { syncPillToField() }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         if (!disclosed()) {
@@ -69,6 +72,8 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         syncPillToField()
+        handler.removeCallbacks(lookAgain)
+        handler.postDelayed(lookAgain, 400)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -84,7 +89,7 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(settle)
+        handler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
         hideButton()
