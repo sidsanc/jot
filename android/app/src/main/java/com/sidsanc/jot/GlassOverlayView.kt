@@ -550,6 +550,7 @@ class GlassOverlayView(context: Context) : View(context) {
         }
         if (phase == TakeSurface.MicrophoneOff) offer(R.id.pill, R.string.open_settings)
         if (phase == TakeSurface.Failed && trouble == Trouble.Language) offer(R.id.pill, R.string.open_settings)
+        if (phase == TakeSurface.Failed && trouble == Trouble.Missing) offer(R.id.pill, R.string.download)
         offer(R.id.move_left, R.string.move_left)
         offer(R.id.move_right, R.string.move_right)
         offer(R.id.move_up, R.string.move_up)

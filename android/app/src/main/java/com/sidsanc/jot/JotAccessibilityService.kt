@@ -119,6 +119,7 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
             )
         }
         if (surface == TakeSurface.Failed && trouble == Trouble.Language) openVoiceSettings()
+        if (surface == TakeSurface.Failed && trouble == Trouble.Missing) languageDownload()?.let(::startActivity)
         settle.run()
     }
 
@@ -443,7 +444,7 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
                 show(TakeSurface.MicrophoneOff)
                 return
             }
-            val problem = Trouble.of(error, take.stopped)
+            val problem = Trouble.of(error, take.stopped, canDownload = languageDownload() != null)
             // The service can be busy for a moment when one session follows another.
             val passing = problem == Trouble.Other && retries++ < 2
             if ((problem == null || passing) && take.goesOn(now)) goOn() else finish(problem)

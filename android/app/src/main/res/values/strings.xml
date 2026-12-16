@@ -14,8 +14,11 @@
     <string name="microphone_title">Microphone is off</string>
     <string name="microphone_action">Tap to open settings</string>
     <string name="open_settings">Open settings</string>
-    <string name="trouble_language">This language isn\'t on your phone</string>
-    <string name="trouble_language_action">Tap for voice settings</string>
+    <string name="trouble_missing">This language isn\'t on your phone</string>
+    <string name="trouble_missing_action">Tap to download it</string>
+    <string name="trouble_language">Speech can\'t use this language</string>
+    <string name="trouble_language_action">Tap for speech settings</string>
+    <string name="download">Download the language</string>
     <string name="trouble_connection">Speech needs a connection</string>
     <string name="trouble_connection_action">Connect, then try again</string>
     <string name="trouble_other">Speech didn\'t work</string>

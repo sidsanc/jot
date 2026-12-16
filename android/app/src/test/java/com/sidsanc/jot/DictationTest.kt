@@ -42,11 +42,13 @@ class DictationTest {
 
     @Test
     fun `only silence counts as heard nothing`() {
-        assertNull(Trouble.of(SpeechRecognizer.ERROR_NO_MATCH, false))
-        assertNull(Trouble.of(SpeechRecognizer.ERROR_SPEECH_TIMEOUT, false))
-        assertNull(Trouble.of(SpeechRecognizer.ERROR_CLIENT, true))
-        assertEquals(Trouble.Other, Trouble.of(SpeechRecognizer.ERROR_CLIENT, false))
-        assertEquals(Trouble.Language, Trouble.of(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, false))
-        assertEquals(Trouble.Connection, Trouble.of(SpeechRecognizer.ERROR_NETWORK, true))
+        assertNull(Trouble.of(SpeechRecognizer.ERROR_NO_MATCH, false, canDownload = true))
+        assertNull(Trouble.of(SpeechRecognizer.ERROR_SPEECH_TIMEOUT, false, canDownload = true))
+        assertNull(Trouble.of(SpeechRecognizer.ERROR_CLIENT, true, canDownload = true))
+        assertEquals(Trouble.Other, Trouble.of(SpeechRecognizer.ERROR_CLIENT, false, canDownload = true))
+        assertEquals(Trouble.Missing, Trouble.of(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, false, canDownload = true))
+        assertEquals(Trouble.Language, Trouble.of(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, false, canDownload = false))
+        assertEquals(Trouble.Language, Trouble.of(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, false, canDownload = true))
+        assertEquals(Trouble.Connection, Trouble.of(SpeechRecognizer.ERROR_NETWORK, true, canDownload = true))
     }
 }

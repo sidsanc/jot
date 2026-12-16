@@ -11,8 +11,10 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.provider.Settings
 import android.speech.RecognitionService
+import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import org.xmlpull.v1.XmlPullParser
+import java.util.Locale
 
 /**
  * What has been said in one take. The phone's speech service ends at every
@@ -53,17 +55,20 @@ internal class Dictation(private var lastWords: Long) {
 
 /** Why the speech service gave nothing back, when silence isn't the reason. */
 internal enum class Trouble(val title: Int, val action: Int) {
+    /** The service knows the language but hasn't downloaded it, and has a page that does. */
+    Missing(R.string.trouble_missing, R.string.trouble_missing_action),
     Language(R.string.trouble_language, R.string.trouble_language_action),
     Connection(R.string.trouble_connection, R.string.trouble_connection_action),
     Other(R.string.trouble_other, R.string.trouble_other_action);
 
     companion object {
         /** Null for plain silence. */
-        fun of(error: Int, stopped: Boolean): Trouble? = when (error) {
+        fun of(error: Int, stopped: Boolean, canDownload: Boolean): Trouble? = when (error) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> null
             // Stopping a session that has hardly begun is reported as a client error.
             SpeechRecognizer.ERROR_CLIENT -> if (stopped) null else Other
-            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> Language
+            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> if (canDownload) Missing else Language
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> Language
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> Connection
             else -> Other
         }
@@ -90,6 +95,18 @@ internal fun Context.openVoiceSettings() {
             // The service keeps this page to itself.
         }
     }
+}
+
+/**
+ * The page where the speech service offers to download the phone's language, if it has one. Google's does, though it
+ * isn't documented. Android's own request, triggerModelDownload, is switched off there and fails without a word.
+ */
+internal fun Context.languageDownload(): Intent? {
+    val service = speechService() ?: return null
+    val page = Intent("com.google.recognition.action.DOWNLOAD_LANGUAGE").setPackage(service.packageName)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val activity = packageManager.resolveActivity(page, 0)?.activityInfo ?: return null
+    return page.takeIf { activity.exported && activity.permission == null }
 }
 
 /** The service behind SpeechRecognizer, if it is installed. Android has no public name for this setting. */
