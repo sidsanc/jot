@@ -7,7 +7,12 @@ package com.sidsanc.jot
 enum class TakeSurface {
     Idle,
     Listening,
+
+    /** The microphone has closed and the words aren't back yet. */
+    Working,
     Inserted,
     Holding,
+    Copied,
     HeardNothing,
+    MicrophoneOff,
 }

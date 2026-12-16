@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="pill" type="id" />
+    <item name="discard" type="id" />
+    <item name="move_left" type="id" />
+    <item name="move_right" type="id" />
+    <item name="move_up" type="id" />
+    <item name="move_down" type="id" />
+</resources>

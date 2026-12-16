@@ -2,46 +2,57 @@ package com.sidsanc.jot
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.InputMethod
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Point
+import android.graphics.Rect
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 
 /**
  * SpeechRecognizer is the phone Speech adapter. Pill phases match the Windows
- * shell: Listening, Inserted, Holding, HeardNothing, Idle. The field text is
- * never read.
+ * shell. The field's text is never read.
  */
 class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listener {
-    private var windowManager: WindowManager? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var overlay: GlassOverlayView? = null
     private var params: WindowManager.LayoutParams? = null
     private var surface = TakeSurface.Idle
     private var recognizer: SpeechRecognizer? = null
-    private var latestText: String = ""
+    private var latestText = ""
+
+    // Where the button lives: its side, and the height of its middle on the screen.
     private var anchorEnd = true
     private var anchorY = -1
     private var dragging = false
-    private var suppressResult = false
-    private val handler = Handler(Looper.getMainLooper())
+    private var springs: Pair<Spring, Spring>? = null
+    private var lastFrame = 0L
+
     private val settle = Runnable {
-        if (surface == TakeSurface.Inserted || surface == TakeSurface.HeardNothing) {
-            show(TakeSurface.Idle, "")
-            syncPillToField()
-        }
+        show(TakeSurface.Idle)
+        syncPillToField()
     }
 
     override fun onServiceConnected() {
@@ -50,13 +61,19 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
             disableSelf()
             return
         }
-        val prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
-        anchorEnd = prefs.getBoolean(KEY_END, true)
-        anchorY = prefs.getInt(KEY_Y, -1)
+        restoreAnchor()
         syncPillToField()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        syncPillToField()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The view keeps sizes for one density and font scale, so start it again.
+        hideButton()
+        restoreAnchor()
         syncPillToField()
     }
 
@@ -66,97 +83,196 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
 
     override fun onDestroy() {
         handler.removeCallbacks(settle)
-        stopListening()
         recognizer?.destroy()
         recognizer = null
         hideButton()
         super.onDestroy()
     }
 
-    override fun onHoldStart() {
-        startListening()
+    // ---- the button --------------------------------------------------------
+
+    override fun onButton() {
+        if (surface == TakeSurface.Listening) stopListening() else startListening()
     }
 
-    override fun onHoldEnd() {
-        stopListening()
+    override fun onPill() {
+        if (surface == TakeSurface.Holding) {
+            copy()
+            return
+        }
+        if (surface == TakeSurface.MicrophoneOff) {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        settle.run()
+    }
+
+    override fun onDiscard() {
+        latestText = ""
+        settle.run()
     }
 
     override fun onDrag(dx: Float, dy: Float) {
-        val view = overlay ?: return
         val layout = params ?: return
-        if (!dragging) {
-            val location = IntArray(2)
-            view.getLocationOnScreen(location)
-            layout.gravity = Gravity.TOP or Gravity.START
-            layout.x = location[0]
-            layout.y = location[1]
-            dragging = true
-        }
+        dragging = true
+        springs = null
         layout.x += dx.toInt()
-        layout.y = (layout.y + dy.toInt()).coerceIn(0, (screenHeight() - view.height).coerceAtLeast(0))
-        windowManager?.updateViewLayout(view, layout)
+        layout.y += dy.toInt()
+        update()
     }
 
-    override fun onDragEnd() {
+    override fun onDragEnd(speedX: Float, speedY: Float) {
         val view = overlay ?: return
         val layout = params ?: return
-        val location = IntArray(2)
-        view.getLocationOnScreen(location)
-        anchorEnd = location[0] + view.width / 2 > screenWidth() / 2
-        anchorY = location[1].coerceIn(0, (screenHeight() - view.height).coerceAtLeast(0))
-        view.anchorEnd = anchorEnd
         dragging = false
-        getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_END, anchorEnd)
-            .putInt(KEY_Y, anchorY)
-            .apply()
-        place(layout)
-        windowManager?.updateViewLayout(view, layout)
-        view.invalidate()
+        val inset = view.buttonInset()
+        val x = layout.x + if (anchorEnd) layout.width - inset else inset
+        // A fling decides the side before the finger gets there.
+        anchorEnd = x + speedX * .12f > screen().x / 2
+        anchorY = layout.y + layout.height / 2
+        saveAnchor()
+        view.anchorEnd = anchorEnd
+        val to = target(view)
+        springs = Spring(layout.x.toFloat(), speedX, to.x.toFloat()) to Spring(layout.y.toFloat(), speedY, to.y.toFloat())
+        lastFrame = 0L
+        Choreographer.getInstance().removeFrameCallback(frame)
+        Choreographer.getInstance().postFrameCallback(frame)
     }
 
-    override fun onCopy() {
-        val text = latestText
-        if (text.isBlank()) return
-        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("J.O.T", text))
-        show(TakeSurface.Idle, "")
-        syncPillToField()
+    override fun onNudge(direction: Int) {
+        val step = (96 * resources.displayMetrics.density).toInt()
+        val middle = params?.let { it.y + it.height / 2 } ?: return
+        when (direction) {
+            R.id.move_left -> anchorEnd = false
+            R.id.move_right -> anchorEnd = true
+            R.id.move_up -> anchorY = (middle - step).coerceAtLeast(0)
+            R.id.move_down -> anchorY = (middle + step).coerceAtMost(screen().y)
+        }
+        saveAnchor()
+        overlay?.anchorEnd = anchorEnd
+        place()
     }
 
-    private fun disclosed(): Boolean {
-        return getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
-            .getBoolean(MainActivity.KEY_DISCLOSED, false)
+    private val frame = object : Choreographer.FrameCallback {
+        override fun doFrame(nanos: Long) {
+            val (x, y) = springs ?: return
+            val layout = params ?: return
+            val dt = if (lastFrame == 0L) 16f else (nanos - lastFrame) / 1_000_000f
+            lastFrame = nanos
+            x.step(dt)
+            y.step(dt)
+            layout.x = x.value.toInt()
+            layout.y = y.value.toInt()
+            update()
+            if (x.done && y.done) springs = null else Choreographer.getInstance().postFrameCallback(this)
+        }
     }
 
     private fun showButton() {
         if (overlay != null) return
-        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
-        windowManager = manager
-        val view = GlassOverlayView(this).apply {
-            listener = this@JotAccessibilityService
-            anchorEnd = this@JotAccessibilityService.anchorEnd
-        }
+        val view = GlassOverlayView(this)
+        view.listener = this
+        view.anchorEnd = anchorEnd
+        if (surface != TakeSurface.Idle) view.show(surface, latestText)
         val layout = WindowManager.LayoutParams(
             view.desiredWidth(),
             view.desiredHeight(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         )
-        place(layout)
-        manager.addView(view, layout)
+        @Suppress("RtlHardcoded") // x is a distance from the left of the screen
+        layout.gravity = Gravity.TOP or Gravity.LEFT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) layout.fitInsetsTypes = 0
+        layout.title = getString(R.string.app_name)
+        val at = target(view)
+        layout.x = at.x
+        layout.y = at.y
+        windowManager.addView(view, layout)
         overlay = view
         params = layout
     }
 
-    private fun place(layout: WindowManager.LayoutParams) {
-        val margin = (24 * resources.displayMetrics.density).toInt()
-        layout.gravity = Gravity.TOP or if (anchorEnd) Gravity.END else Gravity.START
-        layout.x = margin
-        layout.y = if (anchorY >= 0) anchorY else (screenHeight() - layout.height) / 2
+    private fun hideButton() {
+        val view = overlay ?: return
+        windowManager.removeView(view)
+        overlay = null
+        params = null
+        springs = null
+        dragging = false
+    }
+
+    /** Where the window goes. The whole button stays on the screen and above the keyboard. */
+    private fun target(view: GlassOverlayView): Point {
+        val screen = screen()
+        val reach = view.buttonInset()
+        val floor = keyboardTop() ?: (screen.y - reach / 2)
+        val middle = (if (anchorY >= 0) anchorY else screen.y / 2).coerceIn(reach, (floor - reach).coerceAtLeast(reach))
+        return Point(if (anchorEnd) screen.x - view.desiredWidth() else 0, middle - view.desiredHeight() / 2)
+    }
+
+    private fun keyboardTop(): Int? {
+        val keyboard = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } ?: return null
+        val bounds = Rect()
+        keyboard.getBoundsInScreen(bounds)
+        return bounds.top.takeIf { !bounds.isEmpty && it > screen().y / 4 }
+    }
+
+    /** Puts the window where it belongs, unless it is there already or on its way. */
+    private fun place() {
+        val view = overlay ?: return
+        val layout = params ?: return
+        if (dragging) return
+        val at = target(view)
+        val width = view.desiredWidth()
+        val height = view.desiredHeight()
+        val sameSize = layout.width == width && layout.height == height
+        val moving = springs
+        if (sameSize && moving != null && moving.first.target.toInt() == at.x && moving.second.target.toInt() == at.y) return
+        springs = null
+        if (sameSize && layout.x == at.x && layout.y == at.y) return
+        layout.x = at.x
+        layout.y = at.y
+        layout.width = width
+        layout.height = height
+        update()
+    }
+
+    private fun update() {
+        windowManager.updateViewLayout(overlay ?: return, params ?: return)
+    }
+
+    private fun screen(): Point {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.maximumWindowMetrics.bounds
+            return Point(bounds.width(), bounds.height())
+        }
+        @Suppress("DEPRECATION")
+        return Point().also { windowManager.defaultDisplay.getRealSize(it) }
+    }
+
+    private fun anchorKey(name: String): String {
+        val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        return "button_${name}_${if (wide) "landscape" else "portrait"}"
+    }
+
+    private fun restoreAnchor() {
+        val prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+        anchorEnd = prefs.getBoolean(anchorKey("end"), true)
+        anchorY = prefs.getInt(anchorKey("middle"), -1)
+    }
+
+    private fun saveAnchor() {
+        getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+            .edit()
+            .putBoolean(anchorKey("end"), anchorEnd)
+            .putInt(anchorKey("middle"), anchorY)
+            .apply()
     }
 
     private fun focusedEditable(): AccessibilityNodeInfo? {
@@ -168,44 +284,60 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
     /** Show the button only while a text field is focused, the way a keyboard does. */
     private fun syncPillToField() {
         if (!disclosed()) return
-        val editing = focusedEditable() != null
-        if (editing || surface != TakeSurface.Idle) {
-            if (overlay == null) showButton()
+        if (surface == TakeSurface.Idle && focusedEditable() == null) {
+            hideButton()
             return
         }
-        hideButton()
+        showButton()
+        place()
     }
 
-    private fun hideButton() {
-        val view = overlay ?: return
-        windowManager?.removeView(view)
-        overlay = null
-        params = null
+    private fun disclosed(): Boolean {
+        return getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+            .getBoolean(MainActivity.KEY_DISCLOSED, false)
     }
+
+    private fun show(next: TakeSurface) {
+        surface = next
+        handler.removeCallbacks(settle)
+        val dwell = when (next) {
+            TakeSurface.Inserted, TakeSurface.Copied -> 850L
+            TakeSurface.HeardNothing -> 2_400L
+            TakeSurface.MicrophoneOff -> 6_000L
+            else -> 0L
+        }
+        if (dwell > 0) handler.postDelayed(settle, dwell)
+        overlay?.show(next, latestText)
+        place()
+    }
+
+    // ---- the take ----------------------------------------------------------
 
     private fun startListening() {
-        if (surface == TakeSurface.Listening) return
+        // A tap while the last take is still working cancels it. Its late results find it isn't current.
+        recognizer?.destroy()
+        recognizer = null
+        latestText = ""
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
         if (granted != PackageManager.PERMISSION_GRANTED) {
-            toast("Allow the microphone in J.O.T")
+            show(TakeSurface.MicrophoneOff)
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            toast("Speech recognition is unavailable")
+            show(TakeSurface.Idle)
+            Toast.makeText(this, R.string.no_recogniser, Toast.LENGTH_SHORT).show()
             return
         }
-        suppressResult = false
-        latestText = ""
-        show(TakeSurface.Listening, "")
-        val speech = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also {
-            it.setRecognitionListener(listener)
-            recognizer = it
-        }
+        show(TakeSurface.Listening)
+        val speech = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer = speech
+        speech.setRecognitionListener(Take(speech))
         speech.startListening(recognizeIntent())
     }
 
     private fun stopListening() {
         if (surface != TakeSurface.Listening) return
+        show(TakeSurface.Working)
         recognizer?.stopListening()
     }
 
@@ -218,47 +350,33 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
         }
     }
 
-    private val listener = object : RecognitionListener {
+    private inner class Take(private val owner: SpeechRecognizer) : RecognitionListener {
+        private val current get() = recognizer === owner
+
         override fun onReadyForSpeech(params: Bundle?) = Unit
         override fun onBeginningOfSpeech() = Unit
-        override fun onRmsChanged(rmsdB: Float) {
-            overlay?.level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-            overlay?.invalidate()
-        }
         override fun onBufferReceived(buffer: ByteArray?) = Unit
-        override fun onEndOfSpeech() = Unit
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
+        override fun onRmsChanged(rmsdB: Float) {
+            if (current) overlay?.hear((rmsdB + 2f) / 12f)
+        }
+
+        /** The recogniser can also stop by itself after a silence. */
+        override fun onEndOfSpeech() {
+            if (current && surface == TakeSurface.Listening) show(TakeSurface.Working)
+        }
+
         override fun onPartialResults(partialResults: Bundle?) {
-            if (suppressResult) return
-            val text = firstResult(partialResults) ?: return
-            latestText = text
-            show(TakeSurface.Listening, text)
+            if (current) latestText = firstResult(partialResults) ?: return
         }
 
         override fun onResults(results: Bundle?) {
-            if (suppressResult) {
-                suppressResult = false
-                return
-            }
-            deliver(firstResult(results) ?: latestText)
+            if (current) finish(firstResult(results) ?: latestText)
         }
 
         override fun onError(error: Int) {
-            if (suppressResult) {
-                suppressResult = false
-                show(TakeSurface.Idle, "")
-                return
-            }
-            if (latestText.isNotBlank()) {
-                deliver(latestText)
-            } else if (error != SpeechRecognizer.ERROR_CLIENT) {
-                show(TakeSurface.HeardNothing, "")
-                syncPillToField()
-            } else {
-                show(TakeSurface.Idle, "")
-                syncPillToField()
-            }
+            if (current) finish(latestText)
         }
     }
 
@@ -267,65 +385,51 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
         return list?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    private fun show(next: TakeSurface, partial: String) {
-        surface = next
-        if (next == TakeSurface.Listening || next == TakeSurface.Holding) latestText = partial
-        handler.removeCallbacks(settle)
-        if (next == TakeSurface.Inserted) handler.postDelayed(settle, 1_400)
-        if (next == TakeSurface.HeardNothing) handler.postDelayed(settle, 2_400)
-        val view = overlay ?: return
-        view.show(next, partial)
-        val layout = params ?: return
-        layout.width = view.desiredWidth()
-        layout.height = view.desiredHeight()
-        if (!dragging) place(layout)
-        windowManager?.updateViewLayout(view, layout)
-    }
-
-    private fun deliver(text: String) {
-        if (text.isBlank()) {
-            show(TakeSurface.HeardNothing, "")
-            syncPillToField()
-            return
-        }
+    private fun finish(text: String) {
+        recognizer?.destroy()
+        recognizer = null
         latestText = text
-        if (!insert(text)) {
-            show(TakeSurface.Holding, text)
-            syncPillToField()
-            return
-        }
-        show(TakeSurface.Inserted, text)
-        syncPillToField()
-    }
-
-    private fun insert(text: String): Boolean {
-        val root = rootInActiveWindow
-        val focused = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        val editable = focused?.takeIf { it.isEditable }
-        if (editable == null) {
-            toast("No text field")
-            return false
-        }
-        val args = Bundle()
-        args.putCharSequence(
-            AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-            text,
+        show(
+            when {
+                text.isBlank() -> TakeSurface.HeardNothing
+                insert(text) -> TakeSurface.Inserted
+                else -> TakeSurface.Holding
+            },
         )
-        val wrote = editable.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        if (!wrote) toast("Could not type")
-        return wrote
     }
 
-    private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onCreateInputMethod(): InputMethod = Editor()
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private inner class Editor : InputMethod(this) {
+        fun type(text: String): Boolean {
+            val editor = currentInputConnection?.takeIf { currentInputStarted } ?: return false
+            editor.commitText("$text ", 1, null)
+            return true
+        }
     }
 
-    private fun screenWidth(): Int = resources.displayMetrics.widthPixels
+    /** Types at the cursor and leaves the rest of the field alone. Never into a password. */
+    private fun insert(text: String): Boolean {
+        val field = focusedEditable() ?: return false
+        if (field.isPassword) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return (inputMethod as? Editor)?.type(text) ?: false
+        }
+        // Older versions can only paste. ACTION_SET_TEXT would replace everything in the field.
+        clip("$text ")
+        return field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+    }
 
-    private fun screenHeight(): Int = resources.displayMetrics.heightPixels
+    private fun copy() {
+        if (latestText.isBlank()) return
+        clip(latestText)
+        show(TakeSurface.Copied)
+    }
 
-    companion object {
-        private const val KEY_END = "button_end"
-        private const val KEY_Y = "button_y"
+    private fun clip(text: String) {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
     }
 }
