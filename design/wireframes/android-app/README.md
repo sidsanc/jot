@@ -308,12 +308,13 @@ Rules for the build, not measurements. Nothing has been measured yet.
 
 **Fix before these screens make promises:**
 
-- **Typing replaces the whole field.** The service uses `ACTION_SET_TEXT`, which overwrites what was there. Words should go in at the cursor. Android 13 and later can do that from an accessibility service without reading the field, through its input method connection (`commitText`). Older versions need another way, such as paste.
 - **Speech isn't J.O.T's own yet.** The app uses the phone's recogniser and asks it to prefer offline, which doesn't guarantee it. "Your voice isn't sent anywhere" becomes true only when the models run inside J.O.T.
+
+**Built:** the bubble's edge, mark, spring and place above the keyboard; its working, typed, held, copied, heard-nothing and microphone-off states; typing at the cursor. Android 12 and earlier paste instead, which hasn't been tested on a device.
 
 **Not built:**
 
-- The new edge and the way the mark becomes it; the working, copied, cleanup-skipped and microphone-off states; pills for heard nothing, no model and an unreachable provider; the spring; staying above the keyboard; live transcription.
+- The cleanup-skipped state; pills for no model and an unreachable provider; live transcription.
 - Running the speech models on Android; downloading them, with resume, a notification and the SHA-256 check; changing and deleting them.
 - Speech from a cloud provider or a server. OpenAI and Groq first.
 - The app runs its own take. It isn't connected to the Rust engine, so there is no history, dictionary, snippet, style, cleanup or meeting on Android.
@@ -321,6 +322,6 @@ Rules for the build, not measurements. Nothing has been measured yet.
 - Google Drive: signing in, encryption, sync, recovery, and writing notes as documents. Adding a recording to turn into a meeting.
 - Meetings need their own recording, a foreground service for the microphone and a notification.
 - Everything listed under "What the engine doesn't provide yet" in the [Windows README](../windows-app/README.md).
-- Google Sans isn't bundled in the Android app yet. Credit it on the Licences page.
+- The Licences page, which has to credit Google Sans and include its licence.
 
 Until those exist, build the screens against sample data behind one interface.
