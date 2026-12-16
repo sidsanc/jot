@@ -1,0 +1,19 @@
+# Settings for whisper.cpp, which only the Windows shell compiles (MSVC).
+#
+# Left alone, its release build gets no optimisation flags and no AVX, and a
+# take transcribes many times slower. whisper-rs-sys passes GGML_* and CMAKE_*
+# variables on to CMake. After changing these, run:
+#   cargo clean --release -p whisper-rs-sys
+#
+# The instruction set is fixed rather than detected from the build machine, so
+# the same build runs on any x64 PC with AVX2 (about 2013 on).
+[env]
+CMAKE_C_FLAGS_RELEASE = "/MD /O2 /Ob2 /DNDEBUG"
+CMAKE_CXX_FLAGS_RELEASE = "/MD /O2 /Ob2 /DNDEBUG /EHsc /utf-8"
+GGML_NATIVE = "OFF"
+GGML_SSE42 = "ON"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
+GGML_BMI2 = "ON"

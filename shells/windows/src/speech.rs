@@ -5,11 +5,15 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use jot_engine::{digest_matches, file_sha256, Speech};
 use whisper_rs::{
-    FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters,
+    FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState,
 };
+
+use crate::live::Live;
 
 pub struct SpeechModel {
     pub file_name: &'static str,
@@ -44,8 +48,9 @@ pub fn selected_model() -> &'static SpeechModel {
 }
 
 pub struct WhisperSpeech {
-    context: WhisperContext,
+    context: Arc<WhisperContext>,
     samples: Vec<f32>,
+    live: Option<Arc<Live>>,
 }
 
 impl WhisperSpeech {
@@ -62,9 +67,32 @@ impl WhisperSpeech {
         let context = WhisperContext::new_with_params(path, WhisperContextParameters::default())
             .map_err(|err| format!("could not load the speech model: {err}"))?;
         Ok(Self {
-            context,
+            context: Arc::new(context),
             samples: Vec::new(),
+            live: None,
         })
+    }
+
+    /// Read along while a take is open. Returns the words, for a window to show.
+    pub fn watch(&mut self) -> Arc<Live> {
+        let context = &self.context;
+        let live = self.live.get_or_insert_with(|| {
+            let live = Arc::new(Live::default());
+            let (context, worker) = (context.clone(), live.clone());
+            std::thread::spawn(move || {
+                worker.follow(
+                    || {
+                        context
+                            .create_state()
+                            .map_err(|err| eprintln!("live transcription: {err}"))
+                            .ok()
+                    },
+                    |state, audio, turn| transcribe_live(state, audio, worker.turn(), turn),
+                );
+            });
+            live
+        });
+        live.clone()
     }
 }
 
@@ -75,26 +103,47 @@ impl Speech for WhisperSpeech {
 
     fn reset(&mut self) {
         self.samples.clear();
+        if let Some(live) = &self.live {
+            live.reset();
+        }
     }
 
     fn push(&mut self, pcm: &[i16]) {
         self.samples.reserve(pcm.len());
+        let from = self.samples.len();
         for sample in pcm {
             self.samples.push(*sample as f32 / 32768.0);
+        }
+        if let Some(live) = &self.live {
+            live.push(&self.samples[from..]);
         }
     }
 
     fn partial(&self) -> String {
-        String::new()
+        let Some(live) = &self.live else {
+            return String::new();
+        };
+        let words = live.words();
+        format!("{} {}", words.steady, words.rest)
+            .trim()
+            .to_string()
     }
 
     fn finish(&mut self) -> String {
+        if let Some(live) = &self.live {
+            live.pause();
+        }
         let samples = trim_silence(&std::mem::take(&mut self.samples));
         if samples.len() < 1_600 {
             return String::new();
         }
         match transcribe(&self.context, &samples) {
-            Ok(text) => text,
+            Ok(text) => {
+                if let Some(live) = &self.live {
+                    live.complete(&text);
+                }
+                text
+            }
             Err(err) => {
                 eprintln!("transcription failed: {err}");
                 String::new()
@@ -202,6 +251,63 @@ fn transcribe(context: &WhisperContext, samples: &[f32]) -> Result<String, Strin
     Ok(text.trim().to_string())
 }
 
+/// A quick pass for reading along: greedy, and the encoder only looks at as
+/// much time as was spoken. Gives up as soon as the take moves on.
+fn transcribe_live(
+    state: &mut WhisperState,
+    audio: &[f32],
+    turns: &AtomicU64,
+    turn: u64,
+) -> Option<String> {
+    struct Watch<'a> {
+        turns: &'a AtomicU64,
+        turn: u64,
+    }
+    unsafe extern "C" fn moved_on(data: *mut std::ffi::c_void) -> bool {
+        // SAFETY: `data` is the `Watch` below, which outlives the call to `full`.
+        let watch = unsafe { &*(data as *const Watch) };
+        watch.turns.load(Ordering::SeqCst) != watch.turn
+    }
+    let mut samples = trim_silence(audio);
+    if samples.len() < 4_800 {
+        return None;
+    }
+    // The model ignores clips under a second.
+    let length = samples.len().max(17_600);
+    samples.resize(length, 0.0);
+    let seconds = length as f32 / 16_000.0;
+    let language = speech_language();
+    let watch = Watch { turns, turn };
+    let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    params.set_n_threads(
+        std::thread::available_parallelism()
+            .map_or(2, |n| n.get() / 2)
+            .clamp(1, 6) as i32,
+    );
+    params.set_language(language.as_deref());
+    params.set_no_context(true);
+    params.set_no_timestamps(true);
+    params.set_single_segment(true);
+    params.set_suppress_blank(true);
+    params.set_temperature_inc(0.0);
+    params.set_print_progress(false);
+    params.set_print_realtime(false);
+    // 50 encoder steps are one second. With too few, it repeats itself.
+    params.set_audio_ctx(((seconds * 50.0) as i32 + 64).clamp(384, 1500));
+    params.set_max_tokens((seconds * 8.0) as i32 + 8);
+    // SAFETY: the callback and its data are only used during `full`, below.
+    unsafe {
+        params.set_abort_callback(Some(moved_on));
+        params.set_abort_callback_user_data(&watch as *const Watch as *mut std::ffi::c_void);
+    }
+    state.full(params, &samples).ok()?;
+    let text: String = (0..state.full_n_segments())
+        .filter_map(|index| state.get_segment(index))
+        .filter_map(|segment| segment.to_str().ok().map(str::to_string))
+        .collect();
+    Some(text.trim().to_string())
+}
+
 pub fn model_path() -> PathBuf {
     models_dir().join(selected_model().file_name)
 }
@@ -271,7 +377,8 @@ fn download(url: &str, dest: &Path, expected_sha256: &str) -> Result<(), String>
         if read == 0 {
             break;
         }
-        file.write_all(&buf[..read]).map_err(|err| err.to_string())?;
+        file.write_all(&buf[..read])
+            .map_err(|err| err.to_string())?;
         got += read as u64;
         if total > 0 {
             let pct = got * 100 / total;
@@ -347,9 +454,39 @@ mod tests {
         let samples = wav_samples(&wav);
         speech.push(&samples);
         let text = speech.finish().to_lowercase();
-        assert!(
-            text.contains("country"),
-            "transcript was {text}"
-        );
+        assert!(text.contains("country"), "transcript was {text}");
+    }
+
+    /// Feeds a clip at speaking speed and prints what the live window would show:
+    /// `JOT_SAMPLE=<wav> cargo test --release -p jot-windows live_clip -- --ignored --nocapture`
+    #[test]
+    #[ignore = "loads the selected speech model and transcribes a sample"]
+    fn a_live_clip_shows_words_before_the_end() {
+        let wav = PathBuf::from(std::env::var("JOT_SAMPLE").expect("JOT_SAMPLE"));
+        let mut speech = WhisperSpeech::open(&model_path()).expect("model");
+        let live = speech.watch();
+        speech.reset();
+        let from = std::time::Instant::now();
+        let mut shown = live.words();
+        for chunk in wav_samples(&wav).chunks(1_600) {
+            speech.push(chunk);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let words = live.words();
+            if words != shown {
+                println!(
+                    "{:5.1}s  {} [{}]",
+                    from.elapsed().as_secs_f32(),
+                    words.steady,
+                    words.rest
+                );
+                shown = words;
+            }
+        }
+        let all = format!("{} {}", shown.steady, shown.rest).to_lowercase();
+        assert!(all.contains("country"), "only {shown:?}");
+        let from = std::time::Instant::now();
+        let text = speech.finish();
+        println!("final after {:.1}s  {text}", from.elapsed().as_secs_f32());
+        assert_eq!(live.words().steady, text);
     }
 }
