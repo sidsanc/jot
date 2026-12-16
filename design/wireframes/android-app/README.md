@@ -321,7 +321,7 @@ Also built: setup, History, Dictionary, Snippets, Settings, Privacy, Licences an
 - **A take spans pauses** by opening the phone's speech service again each time it stops. A word can be lost at the join, and some phones play a sound. It goes when J.O.T's own models hold the microphone.
 - **Dictionary and Snippets aren't used by dictation yet.** They start with samples in debug builds and empty in others, and are kept in memory only. They come through the `Books` interface in `Books.kt`, where the engine joins.
 - **Settings lists Cleanup, Styles, Live transcription and Google Drive as Not built yet.** Speech opens the phone's own voice settings, and Privacy describes the phone's speech service, not J.O.T's models.
-- **Appearance** covers the app's pages. The floating button still follows the phone.
+- **Appearance** covers the app's pages. The floating button looks the same in light and dark.
 - Meetings only says that it isn't built.
 
 **Not built:**
