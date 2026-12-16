@@ -26,13 +26,15 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 
 /**
  * SpeechRecognizer is the phone Speech adapter. Pill phases match the Windows
- * shell. The field's text is never read.
+ * shell. Of the field, only the one character before the cursor is looked at, to
+ * get the spacing right. It is never stored or sent.
  */
 class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listener {
     private val handler = Handler(Looper.getMainLooper())
@@ -401,11 +403,28 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     override fun onCreateInputMethod(): InputMethod = Editor()
 
+    /** Follows whether text is selected. It is told positions, not text. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private inner class Editor : InputMethod(this) {
+        private var selected = false
+
+        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+            super.onStartInput(attribute, restarting)
+            selected = attribute.initialSelStart != attribute.initialSelEnd
+        }
+
+        override fun onUpdateSelection(
+            oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int,
+        ) {
+            super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+            selected = newSelStart != newSelEnd
+        }
+
         fun type(text: String): Boolean {
             val editor = currentInputConnection?.takeIf { currentInputStarted } ?: return false
-            editor.commitText("$text ", 1, null)
+            // With a selection the answer would include the selected text, so don't ask. The words replace it.
+            val before = if (selected) "" else editor.getSurroundingText(1, 0, 0)?.text
+            editor.commitText(spaced(before, text), 1, null)
             return true
         }
     }
@@ -418,7 +437,7 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
             return (inputMethod as? Editor)?.type(text) ?: false
         }
         // Older versions can only paste. ACTION_SET_TEXT would replace everything in the field.
-        clip("$text ")
+        clip(spaced(null, text))
         return field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
     }
 

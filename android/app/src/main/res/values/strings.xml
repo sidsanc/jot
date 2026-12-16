@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">J.O.T</string>
-    <string name="service_description">J.O.T types dictated text into the field you are using. It does not read what is already on screen.</string>
+    <string name="service_description">J.O.T types dictated text into the field you are using. It checks the one character before your cursor, to get the spacing right. It reads nothing else in the field or on the screen.</string>
     <string name="dictate_action">J.O.T dictation, tap to talk</string>
     <string name="stop_action">Stop dictation</string>
     <string name="state_working">Transcribing</string>

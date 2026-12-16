@@ -638,8 +638,9 @@ def speech_cloud(s):
 def disclosure(s):
     y = s.setup(3, "How J.O.T types for you", "J.O.T uses Android's accessibility service to type. Read this before you turn it on.")
     for head, facts in (("What it does", (("cursor", "Types your words into the field you're using."),
-                                          ("keyboard", "Checks whether a text field is selected, so the button shows only then."))),
-                        ("What it doesn't do", (("words", "Read the text in that field, on your screen or in your messages."),
+                                          ("keyboard", "Checks whether a text field is selected, so the button shows only then."),
+                                          ("edit", "Checks the one character before your cursor, to get spaces right."))),
+                        ("What it doesn't do", (("words", "Read anything else in that field, on your screen or in your messages."),
                                                 ("send", "Keep or send anything from your screen.")))):
         s.text(X, y + 18, head, 14, 600, s.c["ink-muted"])
         y += 36
@@ -647,7 +648,7 @@ def disclosure(s):
             y = s.fact(y, ic, t)
     y += 14
     s.rect(X - 12, y, R - X + 24, 96, s.c["surface-sunk"], 16)
-    s.para(X + 4, y + 30, "Android will say J.O.T can view and control your screen. The permission allows that. J.O.T uses it only for the two things above.", R - X - 8, 14, s.c["ink"])
+    s.para(X + 4, y + 30, "Android will say J.O.T can view and control your screen. The permission allows that. J.O.T uses it only for the three things above.", R - X - 8, 14, s.c["ink"])
     s.foot("Accept and continue", "Not now")
 
 
@@ -1178,7 +1179,7 @@ def privacy(s, cloud=False):
     for a, b in (("Audio", "A take's recording is dropped when the take ends. Meeting audio is kept until you delete it."),
                  ("Speech", "The recording of each take goes to OpenAI, with your key. J.O.T can't control what OpenAI keeps." if cloud else
                   "Runs on this phone. Your voice isn't sent anywhere."),
-                 ("Screen", "J.O.T doesn't read the text in your fields or on your screen."),
+                 ("Screen", "J.O.T checks the one character before your cursor, for spacing. It reads nothing else."),
                  ("Network", "Used to send recordings to OpenAI, to download a model and, if you turn it on, for cleanup text." if cloud else
                   "Used only to download a model and, if you turn them on, for cleanup text and Google Drive.")):
         s.text(X, y + 25, a, 16, 600)

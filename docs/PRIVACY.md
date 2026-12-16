@@ -9,7 +9,7 @@ J.O.T is a dictation tool on the device you are using. There is no account.
 - A speech model on the device is downloaded once. After that, transcription works without the network. Cloud speech needs the network, and so does a server you reach over it.
 - Cleanup is the second step. Until you choose a model, the resolved transcript is inserted and nothing is sent. A local cleanup model stays on the device. A cloud preset, a self-hosted endpoint, enterprise, or bring-your-own-key sends the transcript text to the address you saved, with a key you supplied. Cleanup never sends the audio. The key is stored in the operating system's secret store.
 - History, the dictionary, snippets, and styles stay in the app's private folder. History is written only after the text is inserted or you copy it. You can delete them.
-- Android's accessibility service is off until you accept a disclosure. It types the dictated text into the focused field. It does not read that field or the screen.
+- Android's accessibility service is off until you accept a disclosure. It types the dictated text into the focused field. To get the spacing right, it checks the one character before your cursor. That character is not saved or sent anywhere, and it is never checked in a password field. J.O.T reads nothing else in the field or on the screen.
 - The Windows hotkey watches the dictation key only.
 - v1 has no analytics, no crash reporter, and no leaderboard.
 

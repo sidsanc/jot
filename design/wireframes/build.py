@@ -540,7 +540,7 @@ def sheet_dictation_android():
     pill(s, sx + 8, sy + 176, "listen", "the Windows numbers are in the deck", h=52, w=sw - 80)
     fab(s, sx + sw - 36, sy + 200, "live"); s.add("</g>")
     # 3 inserted
-    sx, sy, sw, sh, cp = phone(s, xs[2], 230, "3. Inserted", "The service types the final text into the field without reading it first. Then the pill folds back.")
+    sx, sy, sw, sh, cp = phone(s, xs[2], 230, "3. Inserted", "The service types the final text into the field and checks only the character before the cursor. Then the pill folds back.")
     s.add(f'<g clip-path="url(#{cp})">'); chat(s, sx, sy, sw, "The Windows numbers are in…")
     pill(s, sx + 8, sy + 176, "inserted", "", h=52, w=sw - 80)
     fab(s, sx + sw - 36, sy + 200); s.add("</g>")
@@ -577,7 +577,7 @@ def sheet_onboarding():
     s.add(f'<g clip-path="url(#{cp})">')
     s.text(sx + 22, sy + 52, "J.O.T types what", 24, 600); s.text(sx + 22, sy + 82, "you say", 24, 600)
     facts = [("check", "Types into the field you are using."),
-             ("lock", "Does not read that field, the screen, or your messages."),
+             ("lock", "Reads only the character before your cursor, for spacing."),
              ("mic", "Listens only while you hold the button. Audio is dropped when you let go."),
              ("gear", "Asks Android for on-device speech first.")]
     yy = sy + 124

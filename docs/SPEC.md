@@ -6,7 +6,7 @@ First shipping shells: Windows and Android, on one shared engine. macOS is next.
 
 On Windows they hold a hotkey, speak, and release. A small pill shows listening immediately and the waveform moves with the voice. The text is inserted into the focused field.
 
-On Android they tap a floating button over the app they are writing in. An accessibility disclosure is shown before that service can be turned on. The service types the dictated text into the focused field. It does not read the field, the screen, or the conversation.
+On Android they tap a floating button over the app they are writing in. An accessibility disclosure is shown before that service can be turned on. The service types the dictated text into the focused field. It checks the one character before the cursor, to decide whether a space is needed. It does not store or send that character, and it reads nothing else in the field, on the screen, or in the conversation.
 
 On macOS, later, the same hotkey and a floating pill.
 

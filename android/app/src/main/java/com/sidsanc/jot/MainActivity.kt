@@ -44,7 +44,8 @@ class MainActivity : ComponentActivity() {
                     if (!disclosed) {
                         Text(
                             "J.O.T can type dictated text into the app you are using. " +
-                                "It does not read what is already on the screen.",
+                                "It checks the one character before your cursor, to get the spacing right. " +
+                                "It reads nothing else in the field or on the screen.",
                         )
                         Button(onClick = { accept() }) {
                             Text("Accept and continue")
