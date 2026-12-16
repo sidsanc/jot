@@ -1,6 +1,6 @@
 # Android app: screens and behaviour
 
-Eighty files, 77 screens and three reference sheets, each in `light/` and `dark/`, drawn at 1:1 in dp (411 x 891). That is a Samsung SM-S938U at its current display size: 1440 x 3120 px at density 560. Built by `python design/wireframes/android_app.py` from `design/tokens_src.py`. [bubble-demo.html](bubble-demo.html) shows the button moving: open it in a browser and tap. These replace sheets 02, 03 and 06. They are wireframes: no app code has been written from them.
+Eighty files, 77 screens and three reference sheets, each in `light/` and `dark/`, drawn at 1:1 in dp (411 x 891). That is a Samsung SM-S938U at its current display size: 1440 x 3120 px at density 560. Built by `python design/wireframes/android_app.py` from `design/tokens_src.py`. [bubble-demo.html](bubble-demo.html) shows the button moving: open it in a browser and tap. These replace sheets 02, 03 and 06. They are wireframes. What has been built from them is listed at the end.
 
 Text is Google Sans. Install the two files in `shells/windows-ui/fonts` before opening these in Figma, or it substitutes another font. Icons are stand-ins for Material Symbols Rounded. The messaging app, its picture and the keyboard are synthetic.
 
@@ -311,6 +311,13 @@ Rules for the build, not measurements. Nothing has been measured yet.
 - **Speech isn't J.O.T's own yet.** The app uses the phone's recogniser and asks it to prefer offline, which doesn't guarantee it. "Your voice isn't sent anywhere" becomes true only when the models run inside J.O.T.
 
 **Built:** the bubble's edge, mark, spring and place above the keyboard; its working, typed, held, copied, heard-nothing and microphone-off states; typing at the cursor. Android 12 and earlier paste instead, which hasn't been tested on a device.
+
+Also built: setup, History and the navigation bar, in `android/app/src/main/java/com/sidsanc/jot/ui`. They differ from the wireframes in these ways for now:
+
+- **Setup has three steps, not four.** There is no speech model to choose yet, so 04 and 05 are left out, and 01 says that the phone's speech service listens.
+- **History shows sample takes** in debug builds, marked Sample data where Ready will go. Other builds show it empty. Takes come through the `Takes` interface in `Takes.kt`, which is where the engine joins.
+- **Continue stays active on 03.** The question may only have been dismissed, and Android decides whether to ask again.
+- Dictionary, Snippets, Meetings and Settings only say that they aren't built.
 
 **Not built:**
 
