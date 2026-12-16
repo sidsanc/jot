@@ -15,4 +15,7 @@ enum class TakeSurface {
     Copied,
     HeardNothing,
     MicrophoneOff,
+
+    /** The speech service failed, and nothing was heard before it did. */
+    Failed,
 }

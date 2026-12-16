@@ -156,13 +156,14 @@ A 56 dp disc, drawn by the accessibility service only while a text field has foc
 | --- | --- | --- |
 | Resting | Smoked glass and the mark | |
 | Idle | The same at 72% opacity | 3 s after the last touch; any touch brings it back at once |
-| Listening | The mark has become the edge. The edge is the waveform, and the middle is empty dark glass | Second tap |
+| Listening | The mark has become the edge. The edge is the waveform, and the middle is empty dark glass | Second tap, or 30 s without a word |
 | Working (transcribing, cleaning up) | The wave settles to a true circle, then one line of light runs round it, 1.5 s a lap, with a fading tail. The middle stays empty | Next state |
 | Typed, copied | The whole disc glows in the four neons. No tick | Glows 0.85 s, then fades in 0.38 s while the mark returns |
 | Typed, cleanup skipped | The same glow in amber | Glows 1.4 s, then fades in 0.38 s |
 | Held for copy | The disc rests. A 300 x 52 dp pill opens beside it with the words and Copy | Copy, a new take, or swiping the pill away |
 | Heard nothing | The mark is back, dim, inside a still grey edge. A small pill says so | 2.4 s |
 | Microphone off | The mark turns `danger-glass`. The pill opens settings | 6 s |
+| Speech failed | The disc rests. The pill says why: the language isn't on the phone, no connection, or it didn't work. Not drawn | 6 s |
 | No speech model | The disc rests. The pill opens Settings, Speech | 6 s |
 | Provider not reached | The disc rests. The pill sends the recording again | 60 s, a new take, or swiping the pill away |
 
@@ -317,6 +318,7 @@ Also built: setup, History and the navigation bar, in `android/app/src/main/java
 - **Setup has three steps, not four.** There is no speech model to choose yet, so 04 and 05 are left out, and 01 says that the phone's speech service listens.
 - **History shows sample takes** in debug builds, marked Sample data where Ready will go. Other builds show it empty. Takes come through the `Takes` interface in `Takes.kt`, which is where the engine joins.
 - **Continue stays active on 03.** The question may only have been dismissed, and Android decides whether to ask again.
+- **A take spans pauses** by opening the phone's speech service again each time it stops. A word can be lost at the join, and some phones play a sound. It goes when J.O.T's own models hold the microphone.
 - Dictionary, Snippets, Meetings and Settings only say that they aren't built.
 
 **Not built:**

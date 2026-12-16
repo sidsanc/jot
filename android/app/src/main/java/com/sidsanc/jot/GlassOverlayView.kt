@@ -59,6 +59,9 @@ class GlassOverlayView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** What went wrong, for [TakeSurface.Failed]. */
+    internal var trouble = Trouble.Other
+
     private var phase = TakeSurface.Idle
     private var words = ""
 
@@ -358,12 +361,13 @@ class GlassOverlayView(context: Context) : View(context) {
             return
         }
         val held = phase == TakeSurface.Holding
+        val failed = phase == TakeSurface.Failed
         val left = pill.left + 22
         val copy = context.getString(R.string.copy)
         val copyWidth = strong.measureText(copy) + 48
         small.color = if (held) MUTED else DANGER
-        canvas.drawText(context.getString(if (held) R.string.held_title else R.string.microphone_title), left, middle - 6 * fontScale, small)
-        val sub = if (held) words.replace('\n', ' ') else context.getString(R.string.microphone_action)
+        canvas.drawText(context.getString(if (held) R.string.held_title else if (failed) trouble.title else R.string.microphone_title), left, middle - 6 * fontScale, small)
+        val sub = if (held) words.replace('\n', ' ') else context.getString(if (failed) trouble.action else R.string.microphone_action)
         val room = pill.right - left - if (held) copyWidth + 18 else 18f
         val shown = TextUtils.ellipsize(sub, body, room, TextUtils.TruncateAt.END)
         canvas.drawText(shown, 0, shown.length, left, middle + 13 * fontScale, body)
@@ -379,6 +383,7 @@ class GlassOverlayView(context: Context) : View(context) {
         TakeSurface.Holding -> 300f
         TakeSurface.HeardNothing -> 136f * min(fontScale, 1.5f)
         TakeSurface.MicrophoneOff -> 208f * min(fontScale, 1.4f)
+        TakeSurface.Failed -> 236f * min(fontScale, 1.2f)
         else -> 0f
     }
 
@@ -533,6 +538,7 @@ class GlassOverlayView(context: Context) : View(context) {
         TakeSurface.Copied -> context.getString(R.string.state_copied)
         TakeSurface.HeardNothing -> context.getString(R.string.state_nothing)
         TakeSurface.MicrophoneOff -> context.getString(R.string.state_microphone_off)
+        TakeSurface.Failed -> context.getString(trouble.title) + ". " + context.getString(trouble.action)
     }
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
@@ -543,6 +549,7 @@ class GlassOverlayView(context: Context) : View(context) {
             offer(R.id.discard, R.string.discard)
         }
         if (phase == TakeSurface.MicrophoneOff) offer(R.id.pill, R.string.open_settings)
+        if (phase == TakeSurface.Failed && trouble == Trouble.Language) offer(R.id.pill, R.string.open_settings)
         offer(R.id.move_left, R.string.move_left)
         offer(R.id.move_right, R.string.move_right)
         offer(R.id.move_up, R.string.move_up)

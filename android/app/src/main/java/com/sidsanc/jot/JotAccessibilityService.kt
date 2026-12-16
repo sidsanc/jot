@@ -3,6 +3,7 @@ package com.sidsanc.jot
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -16,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -44,6 +46,10 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
     private var surface = TakeSurface.Idle
     private var recognizer: SpeechRecognizer? = null
     private var latestText = ""
+    private var take = Dictation(0)
+    private var trouble = Trouble.Other
+    private var sessionBegan = 0L
+    private var retries = 0
 
     // Where the button lives: its side, and the height of its middle on the screen.
     private var anchorEnd = true
@@ -113,7 +119,18 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
+        if (surface == TakeSurface.Failed && trouble == Trouble.Language) openVoiceSettings()
         settle.run()
+    }
+
+    private fun openVoiceSettings() {
+        for (page in listOf(Settings.ACTION_VOICE_INPUT_SETTINGS, Settings.ACTION_SETTINGS)) {
+            try {
+                return startActivity(Intent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: ActivityNotFoundException) {
+                // Not every phone has the first page.
+            }
+        }
     }
 
     override fun onDiscard() {
@@ -182,6 +199,7 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
         val view = GlassOverlayView(this)
         view.listener = this
         view.anchorEnd = anchorEnd
+        view.trouble = trouble
         if (surface != TakeSurface.Idle) view.show(surface, latestText)
         val layout = WindowManager.LayoutParams(
             view.desiredWidth(),
@@ -310,10 +328,11 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
         val dwell = when (next) {
             TakeSurface.Inserted, TakeSurface.Copied -> 850L
             TakeSurface.HeardNothing -> 2_400L
-            TakeSurface.MicrophoneOff -> 6_000L
+            TakeSurface.MicrophoneOff, TakeSurface.Failed -> 6_000L
             else -> 0L
         }
         if (dwell > 0) handler.postDelayed(settle, dwell)
+        overlay?.trouble = trouble
         overlay?.show(next, latestText)
         place()
     }
@@ -322,8 +341,7 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
 
     private fun startListening() {
         // A tap while the last take is still working cancels it. Its late results find it isn't current.
-        recognizer?.destroy()
-        recognizer = null
+        endSession()
         latestText = ""
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
         if (granted != PackageManager.PERMISSION_GRANTED) {
@@ -335,17 +353,55 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
             Toast.makeText(this, R.string.no_recogniser, Toast.LENGTH_SHORT).show()
             return
         }
+        take = Dictation(SystemClock.elapsedRealtime())
+        retries = 0
         show(TakeSurface.Listening)
+        listen()
+    }
+
+    /** Opens one session with the phone's speech service. A take may need several. */
+    private fun listen() {
+        endSession()
+        sessionBegan = SystemClock.elapsedRealtime()
         val speech = SpeechRecognizer.createSpeechRecognizer(this)
         recognizer = speech
-        speech.setRecognitionListener(Take(speech))
+        speech.setRecognitionListener(Session(speech))
         speech.startListening(recognizeIntent())
     }
 
     private fun stopListening() {
         if (surface != TakeSurface.Listening) return
+        take.stopped = true
+        val speech = recognizer
+        if (speech == null) {
+            // Between two sessions there is nothing to wait for.
+            finish()
+            return
+        }
         show(TakeSurface.Working)
-        recognizer?.stopListening()
+        speech.stopListening()
+        handler.postDelayed(giveUp, ANSWER_WITHIN)
+    }
+
+    private val listenAgain = Runnable { listen() }
+
+    /** The service never answered. What it had guessed so far is better than nothing. */
+    private val giveUp = Runnable { finish() }
+
+    private fun endSession() {
+        handler.removeCallbacks(listenAgain)
+        handler.removeCallbacks(giveUp)
+        recognizer?.destroy()
+        recognizer = null
+    }
+
+    /** A pause ended the session but not the take. */
+    private fun goOn() {
+        endSession()
+        overlay?.hear(0f)
+        // One that ended at once would otherwise start and end in a tight loop.
+        val quick = SystemClock.elapsedRealtime() - sessionBegan < 500
+        if (quick) handler.postDelayed(listenAgain, 400) else listen()
     }
 
     private fun recognizeIntent(): Intent {
@@ -354,10 +410,13 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            // A request to sit through pauses. Many services ignore it, so goOn() is there as well.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE)
         }
     }
 
-    private inner class Take(private val owner: SpeechRecognizer) : RecognitionListener {
+    private inner class Session(private val owner: SpeechRecognizer) : RecognitionListener {
         private val current get() = recognizer === owner
 
         override fun onReadyForSpeech(params: Bundle?) = Unit
@@ -369,21 +428,36 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
             if (current) overlay?.hear((rmsdB + 2f) / 12f)
         }
 
-        /** The recogniser can also stop by itself after a silence. */
+        /** The service closes the microphone by itself after a pause. The results come next, and then it listens again. */
         override fun onEndOfSpeech() {
-            if (current && surface == TakeSurface.Listening) show(TakeSurface.Working)
+            if (current) overlay?.hear(0f)
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (current) latestText = firstResult(partialResults) ?: return
+            if (current) take.guessed(firstResult(partialResults) ?: return, SystemClock.elapsedRealtime())
         }
 
         override fun onResults(results: Bundle?) {
-            if (current) finish(firstResult(results) ?: latestText)
+            if (!current) return
+            val now = SystemClock.elapsedRealtime()
+            take.settle(firstResult(results), now)
+            retries = 0
+            if (take.goesOn(now)) goOn() else finish()
         }
 
         override fun onError(error: Int) {
-            if (current) finish(latestText)
+            if (!current) return
+            val now = SystemClock.elapsedRealtime()
+            take.settle(null, now)
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && take.words.isEmpty()) {
+                endSession()
+                show(TakeSurface.MicrophoneOff)
+                return
+            }
+            val problem = Trouble.of(error, take.stopped)
+            // The service can be busy for a moment when one session follows another.
+            val passing = problem == Trouble.Other && retries++ < 2
+            if ((problem == null || passing) && take.goesOn(now)) goOn() else finish(problem)
         }
     }
 
@@ -392,13 +466,15 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
         return list?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    private fun finish(text: String) {
-        recognizer?.destroy()
-        recognizer = null
+    /** Ends the take. Words that were heard are typed, even if the service failed after them. */
+    private fun finish(problem: Trouble? = null) {
+        endSession()
+        val text = take.words
         latestText = text
+        trouble = problem ?: Trouble.Other
         show(
             when {
-                text.isBlank() -> TakeSurface.HeardNothing
+                text.isBlank() -> if (problem == null) TakeSurface.HeardNothing else TakeSurface.Failed
                 insert(text) -> TakeSurface.Inserted
                 else -> TakeSurface.Holding
             },
@@ -455,5 +531,13 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
     private fun clip(text: String) {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
+    }
+
+    private companion object {
+        /** How long a pause may be, if the speech service takes the hint. */
+        const val PAUSE = 10_000
+
+        /** The longest wait for the last words after the second tap. */
+        const val ANSWER_WITHIN = 10_000L
     }
 }
