@@ -91,7 +91,6 @@
     <string name="snippets">Snippets</string>
     <string name="meetings">Meetings</string>
     <string name="settings">Settings</string>
-    <string name="not_built">This page isn\'t built yet.</string>
     <string name="sample_data">Sample data</string>
     <string name="search">Search</string>
     <string name="clear_search">Clear search</string>
@@ -166,16 +165,53 @@
     <string name="network_body">J.O.T doesn\'t have Android\'s internet permission, so it can\'t send anything itself.</string>
     <string name="delete_history">Delete all history</string>
     <string name="delete_history_ask">Delete all history?</string>
-    <string name="delete_history_body">This removes every take from this phone. It can\'t be undone. Your dictionary and snippets stay.</string>
+    <string name="delete_history_body">This removes every take from this phone. It can\'t be undone. Your dictionary, snippets and meetings stay.</string>
     <string name="delete_all">Delete everything</string>
-    <string name="delete_all_more">Also your dictionary and snippets</string>
+    <string name="delete_all_more">Also your dictionary, snippets and meetings</string>
     <string name="delete_all_ask">Delete everything?</string>
-    <string name="delete_all_body">This removes your history, dictionary and snippets from this phone. It can\'t be undone.</string>
+    <string name="delete_all_body">This removes your history, dictionary, snippets and meetings from this phone. It can\'t be undone.</string>
 
     <!-- Licences -->
     <string name="licence_jot">J.O.T is free software under the GNU Affero General Public License, version 3 or later.</string>
     <string name="licence_android">Android Jetpack and Kotlin are used under the Apache License 2.0, at apache.org/licenses/LICENSE-2.0.</string>
     <string name="licence_font">Google Sans is used under the SIL Open Font License 1.1:</string>
+
+    <!-- Meetings -->
+    <string name="meetings_body">Audio is kept only for meetings you add.</string>
+    <string name="no_meetings">No meetings yet</string>
+    <string name="no_meetings_more">Recording isn\'t built yet. When it is, each meeting appears here with its transcript and notes.</string>
+    <string name="new_meeting">New meeting</string>
+    <string name="from_room">Record the room</string>
+    <string name="from_room_more">With this phone\'s microphone. Not built yet.</string>
+    <string name="from_file">Add a recording</string>
+    <string name="from_file_more">A call recording or any audio file. Not built yet.</string>
+    <string name="from_computer">A call on your computer</string>
+    <string name="from_computer_more">J.O.T on Windows will record it, and its notes will appear here. Not built yet.</string>
+    <string name="from_phone">A call on this phone</string>
+    <string name="from_phone_more">J.O.T can\'t record these, because Android keeps call audio from other apps.</string>
+    <string name="close">Close</string>
+    <string name="day_and_time">%1$s, %2$s</string>
+    <string name="day_and_times">%1$s, %2$s to %3$s</string>
+    <string name="notes">Notes</string>
+    <string name="transcript">Transcript</string>
+    <string name="copy_notes">Copy notes</string>
+    <string name="copy_transcript">Copy transcript</string>
+    <string name="notes_failed">Notes couldn\'t be written</string>
+    <string name="notes_failed_more">The recording and the transcript are kept.</string>
+    <string name="notes_failed_no_audio">The transcript is kept.</string>
+    <string name="retry_notes">Retry notes</string>
+    <string name="no_notes">This meeting has no notes yet.</string>
+    <string name="audio_kept">Audio on this phone, %1$s</string>
+    <string name="audio_gone">Audio deleted</string>
+    <string name="delete_audio">Delete audio</string>
+    <string name="delete_audio_ask">Delete the audio?</string>
+    <string name="delete_audio_body">The recording can\'t be brought back. The transcript and notes stay.</string>
+    <string name="rename">Rename</string>
+    <string name="rename_meeting">Rename meeting</string>
+    <string name="name">Name</string>
+    <string name="delete_meeting">Delete meeting</string>
+    <string name="delete_meeting_ask">Delete this meeting?</string>
+    <string name="delete_meeting_body">This removes the recording, transcript and notes of “%1$s”. It can\'t be undone.</string>
 
     <plurals name="takes">
         <item quantity="one">%1$d take</item>

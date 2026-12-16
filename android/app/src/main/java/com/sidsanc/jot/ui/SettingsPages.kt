@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sidsanc.jot.Books
+import com.sidsanc.jot.Meetings
 import com.sidsanc.jot.R
 import com.sidsanc.jot.Takes
 
@@ -58,9 +59,9 @@ internal class SettingsActions(
 )
 
 @Composable
-internal fun Settings(page: SettingsPage, go: (SettingsPage) -> Unit, access: Access, takes: Takes, books: Books, on: SettingsActions) = when (page) {
+internal fun Settings(page: SettingsPage, go: (SettingsPage) -> Unit, access: Access, takes: Takes, books: Books, meetings: Meetings, on: SettingsActions) = when (page) {
     SettingsPage.Main -> Main(access, on, go)
-    SettingsPage.Privacy -> Privacy(takes, books) { go(SettingsPage.Main) }
+    SettingsPage.Privacy -> Privacy(takes, books, meetings) { go(SettingsPage.Main) }
     SettingsPage.Licences -> Licences { go(SettingsPage.Main) }
 }
 
@@ -130,7 +131,7 @@ private fun Choice(label: String, on: Boolean, pick: () -> Unit) {
 }
 
 @Composable
-private fun Privacy(takes: Takes, books: Books, back: () -> Unit) {
+private fun Privacy(takes: Takes, books: Books, meetings: Meetings, back: () -> Unit) {
     val c = LocalColours.current
     var asking by remember { mutableStateOf<Int?>(null) }
     val count = takes.all.size
@@ -152,7 +153,7 @@ private fun Privacy(takes: Takes, books: Books, back: () -> Unit) {
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.rule))
         Delete(
             stringResource(R.string.delete_all), stringResource(R.string.delete_all_more),
-            count > 0 || books.words.isNotEmpty() || books.snippets.isNotEmpty(),
+            count > 0 || books.words.isNotEmpty() || books.snippets.isNotEmpty() || meetings.all.isNotEmpty(),
         ) { asking = R.string.delete_all }
     }
     val close = { asking = null }
@@ -162,7 +163,7 @@ private fun Privacy(takes: Takes, books: Books, back: () -> Unit) {
         ) { takes.clear() }
         R.string.delete_all -> ConfirmSheet(
             stringResource(R.string.delete_all_ask), stringResource(R.string.delete_all_body), stringResource(R.string.delete_all), close,
-        ) { takes.clear(); books.clear() }
+        ) { takes.clear(); books.clear(); meetings.clear() }
     }
 }
 

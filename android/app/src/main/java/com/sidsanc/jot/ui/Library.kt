@@ -24,6 +24,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,12 +35,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.sidsanc.jot.Books
+import com.sidsanc.jot.Meetings
 import com.sidsanc.jot.R
 import com.sidsanc.jot.Takes
 
@@ -57,6 +58,7 @@ internal enum class Destination(val label: Int, val glyph: Glyph) {
 internal fun Library(
     takes: Takes,
     books: Books,
+    meetings: Meetings,
     sample: Boolean,
     access: Access,
     settings: SettingsActions,
@@ -65,6 +67,7 @@ internal fun Library(
 ) {
     var at by rememberSaveable { mutableStateOf(Destination.History) }
     var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
+    var meeting by rememberSaveable { mutableLongStateOf(0L) }
     BackHandler(at != Destination.History) { at = Destination.History }
     BackHandler(at == Destination.Settings && page != SettingsPage.Main) { page = SettingsPage.Main }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -73,16 +76,14 @@ internal fun Library(
                 Destination.History -> History(takes, sample, access, turnOnTyping, openAppSettings)
                 Destination.Dictionary -> Dictionary(books, sample)
                 Destination.Snippets -> Snippets(books, sample)
-                Destination.Settings -> Settings(page, { page = it }, access, takes, books, settings)
-                Destination.Meetings -> Column(Modifier.padding(20.dp)) {
-                    Words(stringResource(at.label), Type.title, Modifier.padding(vertical = 5.dp).semantics { heading() })
-                    Words(stringResource(R.string.not_built), Type.small, colour = LocalColours.current.muted)
-                }
+                Destination.Settings -> Settings(page, { page = it }, access, takes, books, meetings, settings)
+                Destination.Meetings -> MeetingsPage(meetings, sample, meeting) { meeting = it }
             }
         }
         if (!WindowInsets.isImeVisible) NavigationBar(at) {
             at = it
             page = SettingsPage.Main
+            meeting = 0L
         }
     }
 }

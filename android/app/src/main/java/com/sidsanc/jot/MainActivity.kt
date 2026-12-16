@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         }
         val sample = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         val takes = if (sample) samples else NoTakes
+        val meetings = if (sample) sampleMeetings else NoMeetings
         val books = if (sample) sampleBooks else ownBooks
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         appearance = prefs().getString(KEY_APPEARANCE, null)?.let { saved -> Appearance.entries.find { it.name == saved } } ?: Appearance.Phone
@@ -94,7 +95,7 @@ class MainActivity : ComponentActivity() {
                         BackHandler(now?.before() != null) { step = now?.before() }
                         if (now == null) {
                             Library(
-                                takes, books, sample, access,
+                                takes, books, meetings, sample, access,
                                 SettingsActions(
                                     version, appearance, ::chooseAppearance,
                                     openTyping = { if (access.typing) actions.openAccessibilitySettings() else step = Step.Disclosure },
@@ -181,6 +182,7 @@ class MainActivity : ComponentActivity() {
         /** Kept through a rotation, gone with the process. */
         private val samples by lazy { SampleTakes() }
         private val sampleBooks by lazy { sampleBooks() }
+        private val sampleMeetings by lazy { SampleMeetings() }
         private val ownBooks by lazy { MemoryBooks() }
     }
 }
