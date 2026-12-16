@@ -318,7 +318,7 @@ Also built: setup, History, Dictionary, Snippets, Meetings, Settings, Privacy, L
 - **Setup has three steps, not four.** There is no speech model to choose yet, so 04 and 05 are left out, and 01 says that the phone's speech service listens.
 - **History shows sample takes** in debug builds, marked Sample data where Ready will go. Other builds show it empty. Takes come through the `Takes` interface in `Takes.kt`, which is where the engine joins.
 - **Continue stays active on 03.** The question may only have been dismissed, and Android decides whether to ask again.
-- **A take spans pauses** by opening the phone's speech service again each time it stops. A word can be lost at the join, and some phones play a sound. It goes when J.O.T's own models hold the microphone.
+- **A take spans pauses.** On Android 13 and later it asks for a segmented session, where the service hands over the words at each pause and goes on listening. If the service stops anyway, or on an older Android, J.O.T opens it again. A word can be lost at that join, and some phones play a sound. It goes when J.O.T's own models hold the microphone.
 - **Dictionary and Snippets aren't used by dictation yet.** They start with samples in debug builds and empty in others, and are kept in memory only. They come through the `Books` interface in `Books.kt`, where the engine joins.
 - **Settings lists Cleanup, Styles, Live transcription and Google Drive as Not built yet.** Speech opens the phone's own voice settings, and Privacy describes the phone's speech service, not J.O.T's models.
 - **Appearance** covers the app's pages. The floating button looks the same in light and dark.

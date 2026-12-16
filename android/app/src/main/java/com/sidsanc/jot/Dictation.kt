@@ -17,8 +17,8 @@ import org.xmlpull.v1.XmlPullParser
 import java.util.Locale
 
 /**
- * What has been said in one take. The phone's speech service ends at every
- * pause, so a take can be several sessions, joined here. This can go once J.O.T
+ * What has been said in one take. The phone's speech service hands over a phrase
+ * at every pause, in one session or in several, and they are joined here. This can go once J.O.T
  * has its own speech models and holds the microphone itself. Times are ms.
  */
 internal class Dictation(private var lastWords: Long) {
@@ -36,7 +36,7 @@ internal class Dictation(private var lastWords: Long) {
         lastWords = now
     }
 
-    /** A session has ended. Without a final [text] its last guess stands. */
+    /** A phrase or a session has ended. Without a final [text] its last guess stands. */
     fun settle(text: String?, now: Long) {
         if (text != null) lastWords = now
         said = join(said, text ?: guess)

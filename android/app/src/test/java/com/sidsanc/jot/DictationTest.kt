@@ -20,6 +20,17 @@ class DictationTest {
     }
 
     @Test
+    fun `phrases handed over in one session are all kept`() {
+        val take = Dictation(0)
+        take.guessed("hey hi", 500)
+        take.settle("hey hi", 900)
+        take.guessed("how are", 7_000)
+        take.settle("how are you doing", 8_000)
+        take.settle(null, 9_000)
+        assertEquals("hey hi how are you doing", take.words)
+    }
+
+    @Test
     fun `a session that fails keeps its last guess`() {
         val take = Dictation(0)
         take.guessed("on my way", 500)

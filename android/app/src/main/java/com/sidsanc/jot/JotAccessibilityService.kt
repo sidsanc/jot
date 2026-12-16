@@ -400,9 +400,13 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            // A request to sit through pauses. Many services ignore it, so goOn() is there as well.
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE)
+            // A request to sit through pauses, and to hand over the words at each one. Without the second part the words
+            // before a pause are lost. Some services ignore this and older Androids don't have it, so goOn() is there as well.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE)
+            }
         }
     }
 
@@ -426,6 +430,13 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
         override fun onPartialResults(partialResults: Bundle?) {
             if (current) take.guessed(firstResult(partialResults) ?: return, SystemClock.elapsedRealtime())
         }
+
+        /** A pause, with the session still open. Silence sends empty ones. */
+        override fun onSegmentResults(segmentResults: Bundle) {
+            if (current) take.settle(firstResult(segmentResults) ?: return, SystemClock.elapsedRealtime())
+        }
+
+        override fun onEndOfSegmentedSession() = onResults(null)
 
         override fun onResults(results: Bundle?) {
             if (!current) return
