@@ -33,7 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-internal enum class Kind { Primary, Plain, Text }
+internal enum class Kind { Primary, Plain, Danger, Text }
 
 /** A rounded button. It can be drawn 40 dp high, but always takes touches over 48. */
 @Composable
@@ -54,6 +54,7 @@ internal fun Act(
         !enabled -> Triple(c.sunk, c.muted, c.rule)
         kind == Kind.Primary -> Triple(c.accent, c.onAccent, null)
         kind == Kind.Plain -> Triple(c.surface, c.ink, c.fold)
+        kind == Kind.Danger -> Triple(c.surface, c.danger, c.danger)
         else -> Triple(Color.Transparent, c.accentInk, null)
     }
     Box(

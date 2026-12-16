@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">J.O.T</string>
-    <string name="service_description">J.O.T types dictated text into the field you are using. It checks the one character before your cursor, to get the spacing right. It reads nothing else in the field or on the screen.</string>
+    <string name="service_description">J.O.T types dictated text into the field you are using. It finds the field, and checks the one character before your cursor to get the spacing right. It doesn\'t read any other text.</string>
     <string name="dictate_action">J.O.T dictation, tap to talk</string>
     <string name="stop_action">Stop dictation</string>
     <string name="state_working">Transcribing</string>
@@ -112,5 +112,73 @@
     <plurals name="in_takes">
         <item quantity="one">in %1$d take</item>
         <item quantity="other">in %1$d takes</item>
+    </plurals>
+
+    <!-- Dictionary and snippets -->
+    <string name="dictionary_body">Names and words J.O.T should spell your way.</string>
+    <string name="no_words">No words yet</string>
+    <string name="no_words_more">Start with the names you say most: people, products, places.</string>
+    <string name="add_word">Add word</string>
+    <string name="edit_word">Edit word</string>
+    <string name="have_word">That word is already here.</string>
+    <string name="add">Add</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="edit">Edit</string>
+    <string name="more_for">More for %1$s</string>
+    <string name="snippets_body">Say only the phrase, and J.O.T types the full text.</string>
+    <string name="no_snippets">No snippets yet</string>
+    <string name="no_snippets_more">Good first ones: your address, a sign-off, a link you send often.</string>
+    <string name="new_snippet">New snippet</string>
+    <string name="edit_snippet">Edit snippet</string>
+    <string name="snippet_when">It is used only when the phrase is all you say in a take.</string>
+    <string name="you_say">You say</string>
+    <string name="jot_types">J.O.T types</string>
+    <string name="have_phrase">You already have a snippet for “%1$s”.</string>
+
+    <!-- Settings -->
+    <string name="typing">Typing</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="speech">Speech</string>
+    <string name="speech_now">Your phone\'s speech service</string>
+    <string name="cleanup">Cleanup</string>
+    <string name="styles">Styles</string>
+    <string name="live">Live transcription</string>
+    <string name="drive">Google Drive</string>
+    <string name="not_yet">Not built yet</string>
+    <string name="appearance">Appearance</string>
+    <string name="same_as_phone">Same as phone</string>
+    <string name="light">Light</string>
+    <string name="dark">Dark</string>
+    <string name="privacy">Privacy</string>
+    <string name="privacy_more">What is kept, and how to delete it</string>
+    <string name="version">J.O.T %1$s</string>
+    <string name="licences">Licences</string>
+
+    <!-- Privacy -->
+    <string name="audio">Audio</string>
+    <string name="audio_body">J.O.T doesn\'t save recordings.</string>
+    <string name="speech_body">Your phone\'s speech service hears each take. J.O.T asks it to work offline, but can\'t be sure it does.</string>
+    <string name="screen">Screen</string>
+    <string name="screen_body">J.O.T finds the text field you\'re using, and checks the one character before your cursor for spacing. It doesn\'t read any other text.</string>
+    <string name="network">Network</string>
+    <string name="network_body">J.O.T doesn\'t have Android\'s internet permission, so it can\'t send anything itself.</string>
+    <string name="delete_history">Delete all history</string>
+    <string name="delete_history_ask">Delete all history?</string>
+    <string name="delete_history_body">This removes every take from this phone. It can\'t be undone. Your dictionary and snippets stay.</string>
+    <string name="delete_all">Delete everything</string>
+    <string name="delete_all_more">Also your dictionary and snippets</string>
+    <string name="delete_all_ask">Delete everything?</string>
+    <string name="delete_all_body">This removes your history, dictionary and snippets from this phone. It can\'t be undone.</string>
+
+    <!-- Licences -->
+    <string name="licence_jot">J.O.T is free software under the GNU Affero General Public License, version 3 or later.</string>
+    <string name="licence_android">Android Jetpack and Kotlin are used under the Apache License 2.0, at apache.org/licenses/LICENSE-2.0.</string>
+    <string name="licence_font">Google Sans is used under the SIL Open Font License 1.1:</string>
+
+    <plurals name="takes">
+        <item quantity="one">%1$d take</item>
+        <item quantity="other">%1$d takes</item>
     </plurals>
 </resources>
