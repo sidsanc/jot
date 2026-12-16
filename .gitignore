@@ -4,3 +4,10 @@
 .DS_Store
 .pytest_cache/
 __pycache__/
+
+# Local agent and editor state. Not product source.
+.claude/
+.cursor/
+.impeccable/
+.omc/
+docs/J.O.T.code-workspace
