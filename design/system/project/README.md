@@ -1,6 +1,6 @@
 # J.O.T
 
-J.O.T is push-to-talk dictation. You hold a key (Windows) or the floating button (Android), speak, and let go. The words land in the field you were writing in. Speech runs on the device. Cleanup is off until you choose it. History is written only after text is delivered.
+J.O.T is push-to-talk dictation. You tap a key (Windows) or the floating button (Android), speak, and tap it again. The words land in the field you were writing in. Speech runs on the device by default. Cleanup is off until you choose it. History is written only after text is delivered.
 
 This system covers the first two shells, **Windows (WinUI 3)** and **Android (Jetpack Compose, Material 3)**. macOS and iOS come later and inherit the same states and rules in SwiftUI.
 
@@ -15,7 +15,7 @@ Every token, the mark and every wireframe are built from one source: `design/tok
 3. **Privacy is shown, not claimed.** Wherever data could leave the device, the screen says what leaves and where, at the moment of choice. "Sends the transcript text to the provider you choose. Never audio."
 4. **Never lose words.** If text can't be typed, it waits on the pill with Copy. Nothing is stored that wasn't delivered. A cancelled or empty take leaves no trace.
 5. **Neon is for the voice.** Glow and colour belong to the moment of speaking. Everything you read or tap stays calm and high-contrast.
-6. **Native on each platform.** Same states, same tokens, drawn in each OS's own idiom: Acrylic and Windows window behaviour on Windows; Material 3 and platform blur on Android. The typeface, Google Sans, is the same on both.
+6. **Native on each platform.** Same states, same tokens, drawn in each OS's own idiom: Acrylic and Windows window behaviour on Windows; Material 3 on Android. The typeface, Google Sans, is the same on both.
 
 ## Voice
 
@@ -30,7 +30,7 @@ Plain, short, literal. Say what happened and what to do. No exclamation marks, n
 | Sends text, never audio | Your data is safe with us |
 | Delete all history? This removes 1,284 takes from this PC. It can't be undone. | Are you sure? |
 
-**Words we use:** *take* (one hold-and-release), *pill* (the dictation surface), *Library* (the separate window or app), *cleanup* (the optional second step), *insert* or *type* (delivering text), *meeting* (an explicit long recording). Not "AI", "magic", "transcription engine". The product name is always **J.O.T** on screen; `jot` in code.
+**Words we use:** *take* (from one tap to the next), *pill* (the dictation surface), *Library* (the separate window or app), *cleanup* (the optional second step), *insert* or *type* (delivering text), *meeting* (an explicit long recording). Not "AI", "magic", "transcription engine". The product name is always **J.O.T** on screen; `jot` in code.
 
 Dates and ranges use words or hyphens, never dashes as punctuation: "Today, 14:00 to 14:42".
 
@@ -67,8 +67,8 @@ Files: `jot-mark.svg`, `jot-mark-light.svg`, `jot-mark-live.svg`, `jot-wordmark.
 
 Rules:
 - **One accent in the UI.** Ember is the only accent outside the ribbon. No gradients on buttons, cards or backgrounds.
-- **Neon only while you speak.** The ribbon and the live mark are the one place the full spectrum appears, and they only appear while the mic is capturing. One exception: on the Windows pill the same light traces the edge while it transcribes, then fills the pill once when the words land. A screenshot of the Library contains no neon at all.
-- **Glow belongs to a take.** There are two: `shadow-live` on the Android button while the mic is capturing, and the light on the Windows pill's edge from the end of listening until it leaves. Nothing else glows.
+- **Neon only for a take.** The ribbon and the live mark are the one place the full spectrum appears, and they only appear while the mic is capturing. One exception: on the Windows pill and the Android button the same light traces the edge while it transcribes, then fills the glass once when the words land. A screenshot of the Library contains no neon at all.
+- **Glow belongs to a take.** It is the light on the edge of the Windows pill and the Android button, from the end of listening until the words land. Nothing else glows.
 - **Errors are not ember.** `danger` is deeper and redder; it always comes with words, and on the pill the mark turns `danger-glass` too.
 
 ## Glass
@@ -76,10 +76,10 @@ Rules:
 The pill, the Android button and the meeting pill float over apps J.O.T doesn't control, so they are made of the same smoked glass:
 
 - **Tint** `glass`: rgba(20, 16, 22, 0.80), the same in light and dark themes. Dark glass is what lets the neon glow and white text hold over any backdrop.
-- **Blur** 28 px with 180% saturation (`glass-blur`). **Edge** `glass-edge`: a 1 px inner hairline and a top highlight. **Shadow** `shadow-glass`, a warm drop shadow.
+- **Blur** on Windows: 28 px with 180% saturation (`glass-blur`). **Edge** `glass-edge`: a 1 px inner hairline and a top highlight. **Shadow** `shadow-glass`, a warm drop shadow.
 - **Windows:** an Acrylic brush (`DesktopAcrylicController` / `AcrylicBrush`) with `TintColor` #141016, `TintOpacity` 0.80, `LuminosityOpacity` 0.85. The Library window uses its own glass, below.
-- **Android 12+:** `RenderEffect.createBlurEffect` on the overlay's backdrop where the window allows it, else the solid fallback. Android 11 and earlier, battery saver and "Reduce transparency": `glass-solid` (#2A2530), no blur.
-- **The Windows app window** uses a second glass that follows the theme. On Windows 11 22H2 and later it is Acrylic: the blurred desktop, under a tint that eases from 32% at the top of a pane to 84% behind text, with a light edge and a faint Ember glow between the panes. Elsewhere it is painted: `window-glass` and `window-pane` over the Ember field (`bed` to `field-1` to `field-2`). Smoked glass is never used there. The Android Library stays solid `surface`.
+- **Android:** the button and its pills are painted, with no blur on any version: `glass-solid` at 96%, lit from the top, with the light edge. Only the live transcription panel blurs what is behind it, and only where `isCrossWindowBlurEnabled` is true. Some phones never offer it to apps, so the solid form is the main one. `RenderEffect` can't blur another app, only a view's own content.
+- **The Windows app window** uses a second glass that follows the theme. On Windows 11 22H2 and later it is Acrylic: the blurred desktop, under a tint that eases from 32% at the top of a pane to 84% behind text, with a light edge and a faint Ember glow between the panes. Elsewhere it is painted: `window-glass` and `window-pane` over the Ember field (`bed` to `field-1` to `field-2`). Smoked glass is never used there. The Android app uses the same painted glass, with no live blur; its sheets, inputs and cards are solid `surface`.
 
 ## Type
 
@@ -94,14 +94,14 @@ The pill, the Android button and the meeting pill float over apps J.O.T doesn't 
 | `label` | 13 / 18 | 600 | Body semibold | labelLarge | Buttons, nav, chips |
 | `caption` | 12 / 16 | 400 | Caption | bodySmall | Helper and privacy notes. Minimum size |
 | `pill` | 14 / 20 | 400 | Body | bodyMedium | Words on the glass pill, in `on-glass` |
-| `stamp` | 11 / 14 | 700, +0.06em, caps | Caption bold | labelSmall | INSERTED, COPIED, HELD |
+| `stamp` | 11 / 14 | 700, +0.06em, caps | Caption bold | labelSmall | Not used on the pill or the Android button. History says Typed and Copied in `label` |
 | `numeric` | 13 / 18 | 400 mono | Cascadia Mono | Roboto Mono | Data numerals |
 
 ## Space, shape, elevation
 
 - **4-point grid:** 4, 8, 12, 16, 24, 32, 48, 64. More space above a heading (32) than below it (12).
 - **Radii follow the platform:** WinUI controls 4, overlays 8; Material small 8, medium 12, large 16, extra-large 28. Cards and history strips 12. **Glass is always a capsule:** radius = half its height (22 on Windows, 26 on Android) or a full circle for the button.
-- **Elevation is glass's job.** Inside the Library everything is flat: solid panes on the bed with hairlines. Only glass and dialogs cast shadows, tinted warm, never pure black.
+- **Elevation is glass's job.** Inside the Library everything on a pane is flat, with hairlines. Only glass, dialogs and the main action button cast shadows, tinted warm, never pure black.
 
 ## Motion
 
@@ -111,8 +111,8 @@ Motion explains state. The rules, in order:
 2. **It leaves fast:** opacity only, 150 ms, `ease-exit`. After a take that worked, the glow takes 380 ms to die down (`dur-glow-fade`). Exits are always faster than anything that enters.
 3. **State changes morph, they don't swap.** The Windows pill never changes size; its glyphs ease in over 240 ms. On the wider pills, width, content and the ribbon's width transition over 200 ms with `ease-out` (`cubic-bezier(0.23, 1, 0.32, 1)`), retargeting from the current value.
 4. **The ribbon is the one constant motion.** It follows the voice; see below.
-5. **When the take ends the ribbon gives way**, so the end of listening is visible. On Windows it dissolves over 320 ms and its light moves to the pill's edge. On Android it flattens over 300 ms (`dur-collapse`).
-6. **Press feedback:** the Android button and pill buttons scale to 0.97 on press (140 ms). The Android pill grows out of the button from scale 0.9, origin at the button (220 ms), never from 0.
+5. **When the take ends the ribbon gives way**, so the end of listening is visible. On Windows it dissolves over 320 ms and its light moves to the pill's edge. On Android the wave on the button's edge settles to a true circle over 220 ms, then the light runs round that circle. The mark returns after the glow.
+6. **Press feedback:** the Android button and pill buttons scale to 0.97 on press (140 ms). When the Android button needs words, a pill grows out of it from scale 0.9, origin at the button (220 ms), never from 0.
 7. **Gestures use springs.** Dragging the Android button and releasing it snaps it to the nearest edge with a spring that keeps the fling's velocity (damping ratio 0.85, medium-low stiffness).
 8. **Reduced motion** (Windows "Animation effects" off, Android "Remove animations"): the ribbon is drawn once as a still frame at a fixed level and does not move; glyphs appear fully drawn; width changes are instant; the Android pill fades instead of growing. Colour changes stay, because they carry meaning.
 
@@ -128,8 +128,8 @@ y_i(u) = H/2 + amp_i × sin(πu)^2.4 × sin(2πu × (1.3 + 0.4i) + t × 2π/2600
 - `level` is the mic RMS mapped to 0 to 1 and smoothed with a ~90 ms time constant (`dur-level`). Silence leaves a calm, low ribbon, never a dead flat line, so a quiet speaker still sees they are heard.
 - `sin(πu)^2.4` pins both ends to the centre line, so the ribbon reads as one shape that swells in the middle.
 - Each strand is stroked at 1.8 px with a 10 px glow in its own colour, and filled to its mirror at 20% opacity.
-- On Windows the ribbon always fills the pill, inset 12 px at each end. On Android, when partial words arrive it compresses to 88 px (`ribbon-compact`) on the left and the words take the rest.
-- Drawn with tiny-skia on Windows (`shells/windows/src/pill.rs`, with a thinner stroke and tighter glow for the small size) and a Compose `Canvas` with `BlendMode.Plus` on Android, redrawn per frame only while listening.
+- On Windows the ribbon always fills the pill, inset 12 px at each end. On Android the edge of the button is the ribbon: the glass outline itself swings out and in with the voice, with the four strands running on it.
+- Drawn with tiny-skia on Windows (`shells/windows/src/pill.rs`, with a thinner stroke and tighter glow for the small size) and a plain view's `Canvas` on Android (`GlassOverlayView.kt`), redrawn per frame only while listening, working or glowing.
 
 Platform mapping:
 
@@ -159,15 +159,17 @@ Only a held pill takes clicks. In every other state clicks fall through to the a
 
 **Not built yet on Windows:** Microphone off and Model missing. They ask the user to do something, so they need words and an action, on a wider 44 px pill.
 
-**Android** keeps the 52 dp touch pill with the ribbon, the newest words and worded states, because it sits beside the thumb rather than under the text being read.
+**Android** tells the same states on the round button instead of a pill. A 52 dp pill opens beside it only when words are needed: held text, heard nothing, microphone off, no speech model, provider not reached. See below.
 
 On Windows F8 starts a take and F8 again ends it; Esc cancels. A cancelled take is not stored. Held text stays until Copy, Esc or a new take; held text that was never copied is not stored either, so the pill shows the copy icon and waits.
 
-**Placement.** Windows: bottom-centre of the monitor with the focused window, 24 px above the taskbar. Android: grows out of the floating button, to its left.
+**Placement.** Windows: bottom-centre of the monitor with the focused window, 24 px above the taskbar. Android: beside the floating button, toward the middle of the screen.
 
-**Screen readers.** With no words on the Windows pill, announcements are the only way some people can tell the states apart. They are required and not built yet. Each state change is announced politely (errors assertively): "Listening", "Transcribing", "Inserted", "Couldn't type here. Text is ready to copy", "Heard nothing", "Microphone is off for J.O.T". The ribbon is decorative and hidden from assistive tech. WinUI: `AutomationProperties.LiveSetting`. Android: an accessibility live region on the overlay. The Android button must be important for accessibility, labelled "J.O.T dictation, hold to talk" (the current prototype hides it from TalkBack; that changes with this system).
+**Screen readers.** With no words on the Windows pill, announcements are the only way some people can tell the states apart. They are required and not built yet. Each state change is announced politely (errors assertively): "Listening", "Transcribing", "Inserted", "Couldn't type here. Text is ready to copy", "Heard nothing", "Microphone is off for J.O.T". The ribbon is decorative and hidden from assistive tech. WinUI: `AutomationProperties.LiveSetting`. Android: an accessibility live region on the overlay. The Android button is labelled "J.O.T dictation, tap to talk".
 
-## Live transcription (Windows)
+## Live transcription
+
+This describes Windows. Android has the same panel, as wide as the phone less 12 dp a side, under the status bar; see the [Android screens](../../wireframes/android-app/README.md).
 
 Optional, and off by default. While you speak, a floating window above the pill shows the words as they are heard, before cleanup.
 
@@ -182,11 +184,11 @@ Sheet: `09-live-transcription`.
 
 ## The Android floating button
 
-A 56 dp smoked-glass disc carrying the mark, drawn by the accessibility service only while an editable field has input focus, like a keyboard. Right edge, vertically centred by default; drag to move, it snaps to the nearest edge and remembers. After 3 s untouched it drops to 72% opacity. Press and hold: the mark fills with the neon, an ember ring and a rose glow (`shadow-live`) say the mic is live, and the 52 dp glass pill grows out to the left. It never takes focus, so the keyboard stays up. When the service is off there is no button; J.O.T's own home screen says "Typing is off" and reopens the disclosure.
+A 56 dp smoked-glass disc carrying the mark, drawn by the accessibility service only while an editable field has input focus, like a keyboard. Right edge, vertically centred by default; drag to move, it snaps to the nearest edge and remembers. It stays above the keyboard. After 3 s untouched it drops to 72% opacity. Tap to start: the strokes of the mark travel outwards and become the edge, and the edge is the waveform. The middle is empty. Tap again to stop: the wave settles to a circle, one line of light traces it while it works, then the whole disc glows as the words land, amber if cleanup was skipped. There is no tick. It never takes focus, so the keyboard stays up. Every state, size and timing is in the [Android screens README](../../wireframes/android-app/README.md). When the service is off there is no button; J.O.T's own home screen says "Typing is off" and reopens the disclosure.
 
 ## The Library
 
-A separate window on Windows (sidebar: History, Dictionary, Snippets, Styles, Meetings, Settings; Acrylic panes) and a Material 3 app on Android (navigation bar with the same five destinations; Styles lives under Settings). Inside, it is calm: solid `surface` panes on the `bed`, hairlines between rows, a fold between days, ember only for the selection and the one primary action.
+A separate window on Windows (sidebar: History, Dictionary, Snippets, Styles, Meetings, Settings; Acrylic panes) and a Material 3 app on Android (navigation bar with the same five destinations; Styles lives under Settings). Inside, it is calm: painted glass panes over the Ember field, hairlines between rows, a fold between days, ember only for the selection and the one primary action.
 
 - **History** opens on a readout ("1,284 words today"), then one strip per take: time, app, text, a duration bar whose length is the take's real speaking time, and the delivery stamp. Selecting a strip expands it in place (240 ms) with Copy and Delete. Empty state: "Nothing yet. Takes appear here after they are typed or copied."
 - **Settings** groups every choice with what it sends: cleanup (Off by default; On this PC; Cloud with your key; Self-hosted; Enterprise), the hotkey, the speech model, and destructive actions in `danger` with a confirmation dialog.
@@ -198,7 +200,9 @@ Started only from the explicit Start meeting control ("Audio is kept only for me
 
 ## First launch: the speech model
 
-Windows can't start a take until a model is downloaded and its SHA-256 matches. One window walks it: choose (Small 488 MB recommended, Base 148 MB, Tiny 78 MB), download (readout %, bytes as numerals, resumable), verify, and either Ready or a named failure: "Download stopped" (resumes) or "The file didn't match" (deleted, download again).
+A take can't start until a model is downloaded and its SHA-256 matches. One window or page walks it: choose (on Windows Small 488 MB, Base 148 MB or Tiny 78 MB, with Small recommended; on Android Parakeet 465 MB, Orukeet 462 MB, Whisper Small 181 MB or Whisper Base 56 MB, with Parakeet provisionally recommended), download (readout %, bytes as numerals, resumable), verify, and either Ready or a named failure: "Download stopped" (resumes) or "The file didn't match" (deleted, download again).
+
+Android also offers speech from a cloud provider with the user's key, from their own server, or from the phone's speech service. All three can send the recording off the phone, so each says so where it is chosen. This is a proposal until `docs/SPEC.md` and `docs/PRIVACY.md` allow it; see the [Android screens](../../wireframes/android-app/README.md).
 
 ## Iconography
 
@@ -217,4 +221,6 @@ WCAG 2.2 AA contrast in both themes and on glass over a white backdrop (checked 
 
 ## Wireframes
 
-Eight sheets in the asset group **Wireframes**, all light theme at 1:1 (1 px = 1 epx = 1 dp), synthetic content: Windows pill states, Android button, Android onboarding, Library (Windows History; Windows sections; Android), Meetings, and the first-launch model download.
+Current screens, light and dark, one SVG each, in the repo: `design/wireframes/windows-app/` and `design/wireframes/android-app/`, each with a README on behaviour.
+
+The asset group **Wireframes** has the older light-theme sheets at 1:1. The Windows pill, live transcription and Meetings sheets still hold. Sheets 02, 03 and 06 (Android button, onboarding, Library) and 04, 05 and 08 (Windows) are superseded.

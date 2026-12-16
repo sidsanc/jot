@@ -9,11 +9,11 @@ The engine is a Rust library, `jot-engine`, with a small C ABI added when the fi
 | Unit | Job |
 |---|---|
 | Session | Starts, cancels, and finishes a take. Phases are idle, listening, transcribing, resolving, and delivering. |
-| Speech | Turns 16 kHz mono audio into partial and final text. A model-backed take cannot start until a model path and digest are present. Windows loads ggml-small in-process after the SHA-256 matches. ggml-base and ggml-tiny stay selectable. Quiet gaps are shortened before the model runs, and a short product-word prompt biases names such as iOS, WinUI, and Picture in Picture. Cleanup fixes punctuation only and does not replace words. It does not spawn a whisper program. The Android recognizer is one Speech adapter. It reports partials and one final string. It does not own a second take. |
+| Speech | Turns 16 kHz mono audio into partial and final text. A model-backed take cannot start until a model path and digest are present. Windows loads ggml-small in-process after the SHA-256 matches. ggml-base and ggml-tiny stay selectable. Quiet gaps are shortened before the model runs, and a short product-word prompt biases names such as iOS, WinUI, and Picture in Picture. Cleanup fixes punctuation only and does not replace words. It does not spawn a whisper program. Planned: a cloud provider with the user's own key, or the user's own server, as further Speech adapters. They send audio only after that choice is saved. The Android recognizer is one Speech adapter. It reports partials and one final string. It does not own a second take. |
 | Resolver | Applies spoken punctuation, then a snippet match, then records the per-app style. |
 | Library | Dictionary, snippets, styles, history, and meetings in one private folder per device. |
 | Meetings | Keeps audio only after an explicit start. Notes can be retried without a new recording. |
-| Cleanup | The second step of every take. The user chooses local, a cloud preset, self-hosted, enterprise, or bring-your-own-key. Receives text, never audio. Local speech audio does not leave the machine. A cloud, self-hosted, or enterprise choice sends the transcript text only after that choice is saved. |
+| Cleanup | The second step of every take. The user chooses local, a cloud preset, self-hosted, enterprise, or bring-your-own-key. Receives text, never audio. Cleanup never sends audio, wherever speech runs. A cloud, self-hosted, or enterprise choice sends the transcript text only after that choice is saved. |
 
 A shell captures audio, paints the listening surface, inserts text, and opens the library window.
 
@@ -48,7 +48,7 @@ shell start
 
 A second start cancels the take still in progress. A result that is already waiting for Copy stays available.
 
-On Android, `SpeechRecognizer` is the Speech adapter. It prefers an on-device model and feeds partials plus one final string into the same pill phases the Windows shell uses. The accessibility service only inserts that final string. It does not start its own take.
+On Android, `SpeechRecognizer` is the Speech adapter. It prefers an on-device model but does not guarantee one, so audio may reach the phone's speech service. J.O.T's own on-device models are planned as the default, with the phone's service kept as a choice. It feeds partials plus one final string into the same pill phases the Windows shell uses. The accessibility service only inserts that final string. It does not start its own take.
 
 ## Build order
 
