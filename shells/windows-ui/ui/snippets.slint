@@ -1,0 +1,211 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+import { Palette } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Txt, Title, Body, BodyStrong, Label, Para, Btn, IconBtn, Scroller, Rule, Ring, M } from "components.slint";
+import { Bridge } from "bridge.slint";
+
+export component SnippetsPage inherits Rectangle {
+    callback edit(int);
+    property <int> hover-row: -1;
+    property <int> sel: -1;
+    Title {
+        x: 36px;
+        y: M.top(52px, 24px);
+        text: "Snippets";
+    }
+
+    Para {
+        x: 36px;
+        y: M.top(78px, 14px);
+        width: min(560px, parent.width - 72px);
+        text: "Say only the phrase, and J.O.T types the full text.";
+    }
+
+    Btn {
+        x: parent.width - 36px - self.width;
+        y: 26px;
+        kind: "primary";
+        icon: Icons.plus;
+        text: "New snippet";
+        clicked => {
+            root.edit(-1);
+        }
+    }
+
+    Label {
+        x: 36px;
+        y: M.top(128px, 13px);
+        text: "You say";
+        color: Palette.ink-muted;
+    }
+
+    Label {
+        x: 36px + 240px;
+        y: M.top(128px, 13px);
+        text: "J.O.T types";
+        color: Palette.ink-muted;
+    }
+
+    Rule {
+        x: 36px;
+        y: 140px;
+        width: parent.width - 72px;
+        tint: Palette.fold;
+    }
+
+    snips-fs := FocusScope {
+        x: 0px;
+        y: 141px;
+        width: parent.width;
+        height: parent.height - 141px;
+        accessible-role: list;
+        accessible-label: "Snippets";
+        key-pressed(e) => {
+            if (e.text == Key.DownArrow) {
+                root.sel = min(root.sel + 1, Bridge.snippets.length - 1);
+                return accept;
+            }
+            if (e.text == Key.UpArrow) {
+                root.sel = max(root.sel - 1, 0);
+                return accept;
+            }
+            if (e.text == Key.Return && root.sel >= 0) {
+                root.edit(root.sel);
+                return accept;
+            }
+            if (e.text == Key.Delete && root.sel >= 0) {
+                Bridge.delete-snippet(root.sel);
+                root.sel = min(root.sel, Bridge.snippets.length - 2);
+                return accept;
+            }
+            return reject;
+        }
+
+        Scroller {
+            content-height: Bridge.snippets.length * 56px + 24px;
+            for snip[i] in Bridge.snippets: Rectangle {
+                property <bool> hot: root.hover-row == i || (snips-fs.has-focus && root.sel == i);
+                y: i * 56px;
+                height: 56px;
+                width: parent.width;
+                accessible-role: list-item;
+                accessible-label: snip.phrase + ", " + snip.text;
+                accessible-checked: root.sel == i;
+                accessible-action-default => {
+                    root.edit(i);
+                }
+                if hot: Rectangle {
+                    x: 20px;
+                    y: 2px;
+                    width: parent.width - 40px;
+                    height: 52px;
+                    border-radius: 12px;
+                    background: Palette.accent-wash.with-alpha(0.6);
+                    Ring {
+                        show: snips-fs.has-focus && root.sel == i;
+                        corner: 12px;
+                    }
+                }
+                TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    changed has-hover => {
+                        if (self.has-hover) {
+                            root.hover-row = i;
+                        } else if (root.hover-row == i) {
+                            root.hover-row = -1;
+                        }
+                    }
+                    clicked => {
+                        root.sel = i;
+                        root.edit(i);
+                    }
+                }
+
+                BodyStrong {
+                    x: 36px;
+                    y: M.top(34px, 15px);
+                    width: 240px - 16px;
+                    text: "“" + snip.phrase + "”";
+                    overflow: elide;
+                }
+
+                Body {
+                    x: 36px + 240px;
+                    y: M.top(34px, 15px);
+                    width: parent.width - 36px - 240px - 36px - 40px;
+                    text: snip.text;
+                    overflow: elide;
+                }
+
+                kebab := IconBtn {
+                    x: parent.width - 36px - 30px;
+                    y: 12px;
+                    icon: Icons.more;
+                    label: "More for " + snip.phrase;
+                    tint: Palette.ink-muted;
+                    clicked => {
+                        menu.show();
+                    }
+                }
+
+                menu := PopupWindow {
+                    x: parent.width - 36px - 150px;
+                    y: 44px;
+                    width: 150px;
+                    height: 80px;
+                    Rectangle {
+                        background: Palette.surface;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: Palette.fold;
+                        VerticalLayout {
+                            padding: 4px;
+                            Rectangle {
+                                height: 36px;
+                                border-radius: 4px;
+                                background: edit-ta.has-hover ? Palette.accent-wash : transparent;
+                                Txt {
+                                    x: 12px;
+                                    y: (parent.height - self.height) / 2;
+                                    text: "Edit";
+                                }
+
+                                edit-ta := TouchArea {
+                                    clicked => {
+                                        root.edit(i);
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 36px;
+                                border-radius: 4px;
+                                background: del-ta.has-hover ? Palette.danger-wash : transparent;
+                                Txt {
+                                    x: 12px;
+                                    y: (parent.height - self.height) / 2;
+                                    text: "Delete";
+                                    color: Palette.danger;
+                                }
+
+                                del-ta := TouchArea {
+                                    clicked => {
+                                        Bridge.delete-snippet(i);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !hot && root.hover-row != i + 1 && !(snips-fs.has-focus && root.sel == i + 1): Rule {
+                    x: 36px;
+                    y: 55px;
+                    width: parent.width - 72px;
+                }
+            }
+        }
+    }
+}

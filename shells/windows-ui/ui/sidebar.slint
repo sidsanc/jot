@@ -1,0 +1,314 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+import { Palette } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Txt, Heading, Meta, Label, Ring, Motion, M, Type } from "components.slint";
+import { Bridge, Glass } from "bridge.slint";
+
+// The glass lens that slides to the active row. Cut from the bare field, so the field shows
+// through it more than through the sidebar around it.
+component Lens inherits Rectangle {
+    in property <length> lens-w;
+    in property <length> lens-h: 40px;
+    // Where the sidebar sits in the window, to line the field up.
+    in property <length> origin-x;
+    in property <length> origin-y;
+    in property <length> win-w;
+    in property <length> win-h;
+    // 0.34 tint over the field with a thinner tint at the rim: 0.34 x 0.72 outside, 0.34 inside.
+    property <float> rim: 0.34 * 0.72;
+    property <float> flat: 1 - (1 - 0.34) / (1 - rim);
+    width: lens-w;
+    height: lens-h;
+    if !Glass.solid: Image {
+        source: Glass.lens-shadow;
+        x: -12px;
+        y: -12px;
+        width: root.lens-w + 24px;
+        height: root.lens-h + 24px;
+    }
+    if !Glass.solid: Rectangle {
+        border-radius: root.lens-h / 2;
+        clip: true;
+        if Glass.acrylic: Rectangle {
+            background: Palette.dark ? #FFFFFF1A : #FFFFFF80;
+        }
+        if !Glass.acrylic: Image {
+            source: Glass.field;
+            x: -(root.origin-x + root.x);
+            y: -(root.origin-y + root.y);
+            width: root.win-w;
+            height: root.win-h;
+        }
+
+        if !Glass.acrylic: Rectangle {
+            background: Palette.window-glass.with-alpha(root.rim);
+        }
+
+        if !Glass.acrylic: Rectangle {
+            x: 7px;
+            y: 7px;
+            width: root.lens-w - 14px;
+            height: root.lens-h - 14px;
+            border-radius: (root.lens-h - 14px) / 2;
+            background: Palette.window-glass.with-alpha(root.flat);
+        }
+    }
+    if !Glass.solid: Image {
+        source: Glass.lens-edge;
+        x: -12px;
+        y: -12px;
+        width: root.lens-w + 24px;
+        height: root.lens-h + 24px;
+    }
+    if Glass.solid: Rectangle {
+        border-radius: root.lens-h / 2;
+        background: Palette.surface;
+        border-width: 1px;
+        border-color: Palette.fold;
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <length> origin-x;
+    in property <length> origin-y;
+    in property <length> win-w;
+    in property <length> win-h;
+    // Text to show as a tooltip, and where, for the icon-only sidebar.
+    out property <string> tip: "";
+    out property <length> tip-y: 0px;
+    property <bool> compact: Bridge.compact;
+    property <bool> setup: Bridge.setup-step >= 0;
+    property <int> active: root.setup ? Bridge.setup-step - 1 : Bridge.page;
+    property <length> lens-top: root.setup ? 62px : 14px;
+    property <length> lens-y: root.lens-top + root.active * 44px;
+    property <[string]> icons: [Icons.clock, Icons.book, Icons.snippet, Icons.style, Icons.people, Icons.gear];
+    property <[string]> labels: ["History", "Dictionary", "Snippets", "Styles", "Meetings", "Settings"];
+    property <[string]> steps: ["Microphone", "Speech model", "Try it"];
+    animate lens-y {
+        duration: Motion.lens;
+        easing: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    function status-colour() -> color {
+        return Bridge.status-tone == 0 ? Palette.ok : Bridge.status-tone == 1 ? Palette.danger : Palette.warn;
+    }
+
+    if root.active >= 0: Lens {
+        x: root.compact ? 8px : 10px;
+        y: root.lens-y;
+        lens-w: root.compact ? 40px : 192px;
+        origin-x: root.origin-x;
+        origin-y: root.origin-y;
+        win-w: root.win-w;
+        win-h: root.win-h;
+    }
+
+    // ---- navigation
+    if !root.setup: Rectangle {
+        accessible-role: list;
+        accessible-label: "Sections";
+        nav-fs := FocusScope {
+            focus-on-click: false;
+            key-pressed(e) => {
+                if (e.text == Key.DownArrow && Bridge.page < 5) {
+                    Bridge.go(Bridge.page + 1);
+                    return accept;
+                }
+                if (e.text == Key.UpArrow && Bridge.page > 0) {
+                    Bridge.go(Bridge.page - 1);
+                    return accept;
+                }
+                if (e.text == Key.Home) {
+                    Bridge.go(0);
+                    return accept;
+                }
+                if (e.text == Key.End) {
+                    Bridge.go(5);
+                    return accept;
+                }
+                return reject;
+            }
+        }
+
+        for label[i] in root.labels: Rectangle {
+            x: root.compact ? 8px : 10px;
+            y: 14px + i * 44px;
+            width: root.compact ? 40px : 192px;
+            height: 40px;
+            accessible-role: list-item;
+            accessible-label: label;
+            accessible-checked: i == Bridge.page;
+            accessible-action-default => {
+                Bridge.go(i);
+            }
+            Icon {
+                d: root.icons[i];
+                x: root.compact ? 10px : 16px;
+                y: 10px;
+                size: 20px;
+                tint: i == Bridge.page ? Palette.accent-ink : Palette.ink;
+            }
+
+            if !root.compact: Txt {
+                x: 48px;
+                height: parent.height;
+                vertical-alignment: center;
+                text: label;
+                font-weight: i == Bridge.page ? 600 : 400;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                changed has-hover => {
+                    if (self.has-hover && root.compact) {
+                        root.tip = label;
+                        root.tip-y = parent.y;
+                    } else if (!self.has-hover && root.tip == label) {
+                        root.tip = "";
+                    }
+                }
+                clicked => {
+                    Bridge.go(i);
+                }
+            }
+        }
+
+        Ring {
+            show: nav-fs.has-focus;
+            corner: 20px;
+            x: (root.compact ? 8px : 10px) - 4px;
+            y: root.lens-y - 4px;
+            width: (root.compact ? 40px : 192px) + 8px;
+            height: 48px;
+        }
+    }
+
+    // ---- setup steps
+    if root.setup: Rectangle {
+        Heading {
+            x: 22px;
+            y: M.top(40px, 18px);
+            text: "Set up";
+            visible: !root.compact;
+        }
+
+        for label[i] in root.steps: Rectangle {
+            x: root.compact ? 8px : 10px;
+            y: 62px + i * 44px;
+            width: root.compact ? 40px : 192px;
+            height: 40px;
+            accessible-role: list-item;
+            accessible-label: label;
+            accessible-checked: i + 1 == Bridge.setup-step;
+            if i + 1 < Bridge.setup-step: Icon {
+                d: Icons.check;
+                x: root.compact ? 10px : 15px;
+                y: 10px;
+                size: 20px;
+                weight: 2.2px;
+                tint: Palette.ok;
+            }
+            if i + 1 >= Bridge.setup-step: Txt {
+                x: root.compact ? 0px : 5px;
+                width: root.compact ? parent.width : 20px + 10px;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: i + 1;
+                font-weight: 600;
+                color: i + 1 == Bridge.setup-step ? Palette.accent-ink : Palette.ink-muted;
+            }
+            if !root.compact: Txt {
+                x: 48px;
+                height: parent.height;
+                vertical-alignment: center;
+                text: label;
+                font-weight: i + 1 == Bridge.setup-step ? 600 : 400;
+            }
+        }
+    }
+
+    // ---- status
+    if !root.setup && !root.compact: Rectangle {
+        Rectangle {
+            x: 20px;
+            y: root.height - 102px;
+            width: root.width - 40px;
+            height: 1px;
+            background: Palette.fold;
+        }
+
+        Rectangle {
+            x: 22px;
+            y: root.height - 80px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: root.status-colour();
+        }
+
+        Txt {
+            x: 40px;
+            y: M.top(root.height - 71px, 14px);
+            text: Bridge.status-head;
+            font-weight: 600;
+        }
+
+        Meta {
+            x: 40px;
+            y: M.top(root.height - 51px, 13px);
+            text: Bridge.status-sub;
+        }
+
+        Icon {
+            d: Bridge.sends-to != "" ? Icons.send : Icons.lock;
+            x: 19px;
+            y: root.height - 35px;
+            size: 14px;
+            tint: Palette.ink-muted;
+        }
+
+        Txt {
+            x: 40px;
+            y: M.top(root.height - 23px, 12px);
+            font-size: 12px;
+            color: Palette.ink-muted;
+            text: Bridge.sends-to != "" ? "Text goes to " + Bridge.sends-to : "Stored on this PC only";
+        }
+    }
+    if !root.setup && root.compact: Rectangle {
+        accessible-role: text;
+        accessible-label: Bridge.status-head;
+        Rectangle {
+            x: (root.width - 8px) / 2;
+            y: root.height - 80px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: root.status-colour();
+        }
+
+        Icon {
+            d: Bridge.sends-to != "" ? Icons.send : Icons.lock;
+            x: (root.width - 14px) / 2;
+            y: root.height - 35px;
+            size: 14px;
+            tint: Palette.ink-muted;
+        }
+    }
+    if root.setup: Rectangle {
+        Icon {
+            d: Icons.lock;
+            x: root.compact ? (root.width - 14px) / 2 : 19px;
+            y: root.height - 35px;
+            size: 14px;
+            tint: Palette.ink-muted;
+        }
+
+        if !root.compact: Txt {
+            x: 40px;
+            y: M.top(root.height - 23px, 12px);
+            font-size: 12px;
+            color: Palette.ink-muted;
+            text: "Stored on this PC only";
+        }
+    }
+}

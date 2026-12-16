@@ -1,0 +1,98 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+import { Palette } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Txt, Title, BodyStrong, Meta, Para, Btn, Link, Select, Scroller, Rule, M } from "components.slint";
+import { Bridge } from "bridge.slint";
+
+export component StylesPage inherits Rectangle {
+    callback add-app();
+    callback set-up-cleanup();
+    property <length> top: Bridge.cleanup-off ? 162px : 102px;
+    Title {
+        x: 36px;
+        y: M.top(52px, 24px);
+        text: "Styles";
+    }
+
+    Para {
+        x: 36px;
+        y: M.top(78px, 14px);
+        width: min(560px, parent.width - 72px);
+        text: "How cleanup shapes text in each app.";
+    }
+
+    Btn {
+        x: parent.width - 36px - self.width;
+        y: 26px;
+        icon: Icons.plus;
+        text: "Add app";
+        clicked => {
+            root.add-app();
+        }
+    }
+
+    if Bridge.cleanup-off: Rectangle {
+        x: 36px;
+        y: 102px;
+        width: parent.width - 72px;
+        height: 48px;
+        border-radius: 12px;
+        background: Palette.surface-sunk;
+        Txt {
+            x: 18px;
+            y: M.top(29px, 14px);
+            text: "Cleanup is off, so styles aren't applied yet.";
+        }
+
+        Link {
+            x: parent.width - 18px - self.width;
+            y: 13px;
+            text: "Set up cleanup";
+            clicked => {
+                root.set-up-cleanup();
+            }
+        }
+    }
+    Scroller {
+        y: root.top;
+        height: parent.height - root.top;
+        width: parent.width;
+        content-height: Bridge.styles.length * 72px + 24px;
+        for st[i] in Bridge.styles: Rectangle {
+            y: i * 72px;
+            height: 72px;
+            width: parent.width;
+            BodyStrong {
+                x: 36px;
+                y: M.top(30px, 15px);
+                text: st.app;
+            }
+
+            Meta {
+                x: 36px;
+                y: M.top(51px, 13px);
+                width: parent.width - 36px - 180px - 60px;
+                text: st.note;
+                overflow: elide;
+            }
+
+            Select {
+                x: parent.width - 36px - 180px;
+                y: 18px;
+                width: 180px;
+                options: Bridge.style-names;
+                index: st.style;
+                label: "Style for " + st.app;
+                picked(n) => {
+                    Bridge.set-style(i, n);
+                }
+            }
+
+            Rule {
+                x: 36px;
+                y: 71px;
+                width: parent.width - 72px;
+            }
+        }
+    }
+}

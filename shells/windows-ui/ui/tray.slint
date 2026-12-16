@@ -1,0 +1,47 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+// The Windows notification area icon and its native menu (wireframe 50-tray).
+export component Tray inherits SystemTrayIcon {
+    in property <image> mark;
+    in property <string> status: "Ready. Tap F8 to dictate";
+    callback open();
+    callback meeting();
+    callback settings();
+    callback quit();
+    icon: root.mark;
+    tooltip: "J.O.T";
+    clicked => {
+        root.open();
+    }
+    Menu {
+        MenuItem {
+            title: root.status;
+            enabled: false;
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: "Open J.O.T";
+            activated => {
+                root.open();
+            }
+        }
+        MenuItem {
+            title: "Start meeting";
+            activated => {
+                root.meeting();
+            }
+        }
+        MenuItem {
+            title: "Settings";
+            activated => {
+                root.settings();
+            }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: "Quit J.O.T";
+            activated => {
+                root.quit();
+            }
+        }
+    }
+}

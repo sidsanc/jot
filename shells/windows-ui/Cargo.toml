@@ -1,0 +1,49 @@
+# Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+[package]
+name = "jot-windows-ui"
+version = "0.1.0"
+edition = "2021"
+description = "The J.O.T Windows app window, written in Slint (CPU renderer)"
+authors = ["Siddhant Sancheti"]
+license = "AGPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "jot_windows_ui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "jot-ui"
+path = "src/main.rs"
+
+[dependencies]
+# Slint is used under GPL-3.0. CPU renderer only: no wgpu, OpenGL, Skia or webview.
+slint = { version = "1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-software",
+    "software-renderer-path",
+    "software-renderer-systemfonts",
+    "accessibility",
+    "system-tray",
+    "unstable-winit-030",
+] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build = "1.19.1"

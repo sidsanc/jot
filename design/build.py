@@ -30,9 +30,11 @@ def contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
-def glass_over(bg_hex):
-    """The glass tint composited over a solid backdrop, as hex."""
-    r, g, b, a = T.GLASS_RGBA
+def glass_over(bg_hex, rgba=T.GLASS_RGBA):
+    """A glass tint composited over a solid backdrop, as hex."""
+    if isinstance(rgba, str):
+        rgba = [float(v) for v in rgba[rgba.index("(") + 1:-1].split(",")]
+    r, g, b, a = rgba
     h = bg_hex.lstrip("#")
     under = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
     return "#" + "".join(f"{round(c * a + u * (1 - a)):02X}" for c, u in zip((r, g, b), under))
@@ -43,6 +45,8 @@ def check():
     rows = []
     for theme, base in (("light", T.LIGHT), ("dark", T.DARK)):
         pal = dict(base, **{"glass@white": glass_over("#FFFFFF")})
+        for name in ("window-glass", "window-pane"):
+            pal[f"{name}@field-2"] = glass_over(base["field-2"], base[name])
         for pairs, floor in ((T.TEXT_PAIRS, 4.5), (T.UI_PAIRS, 3.0)):
             for fg, bg in pairs:
                 r = contrast(pal[fg], pal[bg])

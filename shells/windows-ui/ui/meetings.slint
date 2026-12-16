@@ -1,0 +1,399 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+import { Palette } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Txt, Title, Heading, Body, Label, Meta, Num, Readout, Para, Btn, Link, Tabs, Scroller, Rule, Ring, M } from "components.slint";
+import { Bridge, MeetRow } from "bridge.slint";
+
+component BodyHeading inherits Txt {
+    font-size: 15px;
+    font-weight: 600;
+    x: 0px;
+    y: 0px;
+    height: 22px;
+    vertical-alignment: center;
+}
+
+component MeetingRowItem inherits Rectangle {
+    in property <MeetRow> data;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback pick();
+    height: 60px;
+    accessible-role: list-item;
+    accessible-label: root.data.title + ", " + root.data.when + ", " + root.data.duration;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        root.pick();
+    }
+    if root.selected: Rectangle {
+        x: 14px;
+        y: 0px;
+        width: parent.width - 28px;
+        height: 60px;
+        border-radius: 12px;
+        background: Palette.accent-wash;
+        border-width: Palette.hc ? 2px : 0px;
+        border-color: Palette.hc-sel;
+        Ring {
+            show: root.focused;
+            corner: 12px;
+        }
+    }
+    if !root.selected && ta.has-hover: Rectangle {
+        x: 14px;
+        y: 0px;
+        width: parent.width - 28px;
+        height: 60px;
+        border-radius: 12px;
+        background: Palette.surface-sunk.with-alpha(0.55);
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pick();
+        }
+    }
+
+    Txt {
+        x: 28px;
+        y: M.top(26px, 14px);
+        width: parent.width - 28px - 80px;
+        text: root.data.title;
+        font-weight: 600;
+        overflow: elide;
+    }
+
+    Meta {
+        x: 28px;
+        y: M.top(46px, 13px);
+        text: root.data.when;
+    }
+
+    Num {
+        x: parent.width - 28px - self.width;
+        y: M.top(26px, 13px);
+        text: root.data.duration;
+        color: Palette.ink-muted;
+    }
+}
+
+export component MeetingsPage inherits Rectangle {
+    callback confirm-audio();
+    property <length> list-w: 284px;
+    property <length> mx: root.list-w + 32px;
+    property <bool> live: Bridge.recording && Bridge.selected-meeting == 0;
+    property <bool> empty: Bridge.meetings.length == 0 && !Bridge.recording;
+    property <int> tab: Bridge.notes-failed ? 1 : Bridge.meeting-tab;
+    property <length> tabs-bl: Bridge.notes-failed ? 226px : 120px;
+    property <length> foot: Bridge.audio-size != "" ? 62px : 0px;
+
+    // ---- no meetings yet
+    if root.empty: Rectangle {
+        Title {
+            x: 36px;
+            y: M.top(52px, 24px);
+            text: "Meetings";
+        }
+
+        Heading {
+            x: 36px;
+            y: M.top(192px, 18px);
+            text: "No meetings yet";
+        }
+
+        Para {
+            x: 36px;
+            y: M.top(218px, 14px);
+            width: min(400px, parent.width - 72px);
+            text: "Start one and J.O.T keeps the audio on this PC, then writes a transcript and notes. Only meetings you start are recorded. Tell the people in the room.";
+        }
+
+        Btn {
+            x: 36px;
+            y: 298px;
+            kind: "primary";
+            icon: Icons.mic;
+            text: "Start meeting";
+            clicked => {
+                Bridge.start-meeting();
+            }
+        }
+    }
+
+    // ---- list
+    if !root.empty: Rectangle {
+        Title {
+            x: 28px;
+            y: M.top(52px, 24px);
+            text: "Meetings";
+        }
+
+        if !Bridge.recording: Btn {
+            x: 28px;
+            y: 72px;
+            kind: "primary";
+            icon: Icons.mic;
+            text: "Start meeting";
+            clicked => {
+                Bridge.start-meeting();
+            }
+        }
+        Rule {
+            x: root.list-w;
+            y: 20px;
+            width: 1px;
+            height: parent.height - 40px;
+        }
+
+        meetings-fs := FocusScope {
+            x: 0px;
+            y: Bridge.recording ? 76px : 128px;
+            width: root.list-w;
+            height: parent.height - self.y;
+            accessible-role: list;
+            accessible-label: "Meetings";
+            key-pressed(e) => {
+                if (e.text == Key.DownArrow) {
+                    Bridge.select-meeting(min(Bridge.selected-meeting + 1, Bridge.meetings.length - 1));
+                    return accept;
+                }
+                if (e.text == Key.UpArrow) {
+                    Bridge.select-meeting(max(Bridge.selected-meeting - 1, 0));
+                    return accept;
+                }
+                return reject;
+            }
+
+            Scroller {
+                content-height: Bridge.meetings.length * 68px + 20px;
+                for m[i] in Bridge.meetings: MeetingRowItem {
+                    y: i * 68px;
+                    width: parent.width;
+                    data: m;
+                    selected: i == Bridge.selected-meeting;
+                    focused: meetings-fs.has-focus;
+                    pick => {
+                        Bridge.select-meeting(i);
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- recording now
+    if !root.empty && root.live: Rectangle {
+        Title {
+            x: root.mx;
+            y: M.top(52px, 24px);
+            text: "Recording now";
+        }
+
+        clock := Readout {
+            x: root.mx;
+            y: M.top(116px, 40px);
+            text: Bridge.rec-elapsed;
+        }
+
+        Txt {
+            x: clock.x + clock.width + 12px;
+            y: M.top(116px, 14px);
+            text: Bridge.rec-mic;
+            color: Palette.ink-muted;
+        }
+
+        HorizontalLayout {
+            x: root.mx;
+            y: 140px;
+            width: self.preferred-width;
+            height: 36px;
+            spacing: 10px;
+            Btn {
+                kind: "primary";
+                icon: Icons.stop;
+                text: "Stop meeting";
+                clicked => {
+                    Bridge.stop-meeting();
+                }
+            }
+
+            Btn {
+                icon: Bridge.rec-paused ? "" : Icons.pause;
+                text: Bridge.rec-paused ? "Resume" : "Pause";
+                clicked => {
+                    Bridge.pause-meeting();
+                }
+            }
+        }
+
+        Rule {
+            x: root.mx;
+            y: 206px;
+            width: parent.width - root.mx - 36px;
+        }
+
+        Txt {
+            x: root.mx;
+            y: M.top(244px, 14px);
+            text: "Audio is kept on this PC for this meeting.";
+        }
+
+        Para {
+            x: root.mx;
+            y: M.top(268px, 14px);
+            width: min(350px, parent.width - root.mx - 36px);
+            text: "When you stop, J.O.T writes the transcript first and then the notes. F8 dictation is paused until then.";
+        }
+    }
+
+    // ---- a finished meeting
+    if !root.empty && !root.live && Bridge.meeting-title != "": Rectangle {
+        Title {
+            x: root.mx;
+            y: M.top(52px, 24px);
+            text: Bridge.meeting-title;
+        }
+
+        Meta {
+            x: root.mx;
+            y: M.top(78px, 13px);
+            text: Bridge.meeting-range;
+        }
+
+        if !Bridge.notes-failed: Btn {
+            x: parent.width - 36px - self.width;
+            y: 28px;
+            icon: Icons.copy;
+            text: "Copy notes";
+            clicked => {
+                Bridge.copy-notes();
+            }
+        }
+        if Bridge.notes-failed: Rectangle {
+            x: root.mx;
+            y: 98px;
+            width: parent.width - root.mx - 36px;
+            height: 92px;
+            border-radius: 12px;
+            background: Palette.danger-wash;
+            Icon {
+                d: Icons.warn;
+                x: 16px;
+                y: 16px;
+                size: 20px;
+                tint: Palette.danger;
+            }
+
+            Txt {
+                x: 48px;
+                y: M.top(31px, 14px);
+                text: "Notes couldn't be written";
+                font-weight: 600;
+            }
+
+            Meta {
+                x: 48px;
+                y: M.top(52px, 13px);
+                text: "The recording and the transcript are kept.";
+            }
+
+            Link {
+                x: 48px;
+                y: 60px;
+                text: "Retry notes";
+                clicked => {
+                    Bridge.retry-notes();
+                }
+            }
+        }
+        Tabs {
+            x: root.mx;
+            y: M.top(root.tabs-bl, 14px);
+            width: 136px;
+            labels: ["Notes", "Transcript"];
+            index: root.tab;
+            picked(i) => {
+                Bridge.set-meeting-tab(i);
+            }
+        }
+
+        Rule {
+            x: root.mx + 136px;
+            y: M.top(root.tabs-bl, 14px) + 27px;
+            width: parent.width - root.mx - 36px - 136px;
+        }
+
+        Scroller {
+            x: root.mx - 8px;
+            y: M.top(root.tabs-bl, 14px) + 47px;
+            width: parent.width - root.mx - 36px + 36px;
+            height: parent.height - self.y - root.foot;
+            content-height: col.preferred-height + 24px;
+            col := VerticalLayout {
+                x: 8px;
+                width: parent.width - 44px;
+                alignment: start;
+                if root.tab == 0: VerticalLayout {
+                    for n in Bridge.notes: Rectangle {
+                        height: 50px + n.lines.length * 26px;
+                        BodyHeading {
+                            text: n.heading;
+                        }
+
+                        for l[k] in n.lines: Txt {
+                            x: 0px;
+                            y: 30px + k * 26px;
+                            width: parent.width;
+                            height: 20px;
+                            vertical-alignment: center;
+                            text: l;
+                        }
+                    }
+                }
+                if root.tab == 1: VerticalLayout {
+                    for t in Bridge.transcript: Rectangle {
+                        height: max(46px, line.preferred-height + 24px);
+                        Num {
+                            x: 0px;
+                            y: 0px;
+                            text: t.at;
+                            color: Palette.ink-muted;
+                        }
+
+                        line := Txt {
+                            x: 58px;
+                            y: 0px;
+                            width: parent.width - 58px;
+                            height: self.preferred-height;
+                            wrap: word-wrap;
+                            text: t.text;
+                        }
+                    }
+                }
+            }
+        }
+
+        if Bridge.audio-size != "": Rectangle {
+            Rule {
+                x: root.mx;
+                y: parent.height - 62px;
+                width: parent.width - root.mx - 36px;
+            }
+
+            Meta {
+                x: root.mx;
+                y: M.top(parent.height - 33px, 13px);
+                text: "Audio on this PC, " + Bridge.audio-size;
+            }
+
+            Link {
+                x: parent.width - 36px - self.width;
+                y: parent.height - 33px - 15px;
+                text: "Delete audio";
+                tint: Palette.danger;
+                clicked => {
+                    root.confirm-audio();
+                }
+            }
+        }
+    }
+}

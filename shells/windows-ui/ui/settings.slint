@@ -1,0 +1,723 @@
+// Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later
+import { Palette } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Txt, Num, Title, Label, Meta, Para, Btn, Link, Field, KeyCap, Select, Toggle, RadioDot, Tabs, Scroller, Rule, Ring, M } from "components.slint";
+import { Bridge } from "bridge.slint";
+
+// A title, a line under it, a control on the right and a rule below. `pitch` is the row height.
+component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> sub;
+    in property <length> pitch: 69px;
+    height: root.pitch;
+    Txt {
+        x: 0px;
+        y: M.top(29px, 15px);
+        text: root.title;
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+    Meta {
+        x: 0px;
+        y: M.top(50px, 13px);
+        text: root.sub;
+    }
+
+    Rule {
+        y: root.pitch - 0.5px;
+        width: parent.width;
+    }
+
+    @children
+}
+
+// The tab pages are drawn from the top of the scroller down, rows 69 px apart.
+component DictationTab inherits Rectangle {
+    callback change-key();
+    SettingRow {
+        x: 36px;
+        y: 6px;
+        width: parent.width - 72px;
+        title: "Dictation key";
+        sub: "Tap once to start, again to stop. Esc cancels.";
+        Link {
+            x: parent.width - self.width;
+            y: 35.5px - self.height / 2;
+            text: "Change";
+            clicked => {
+                root.change-key();
+            }
+        }
+
+        HorizontalLayout {
+            x: parent.width - 39px - 26px - self.preferred-width;
+            y: 35.5px - 14px;
+            height: 28px;
+            spacing: 6px;
+            for k in Bridge.hotkey-keys: KeyCap {
+                text: k;
+            }
+        }
+    }
+
+    SettingRow {
+        x: 36px;
+        y: 75px;
+        width: parent.width - 72px;
+        title: "Microphone";
+        sub: "Open only during a take or a meeting.";
+        Select {
+            x: parent.width - self.width;
+            y: 16px;
+            width: 260px;
+            label: "Microphone";
+            options: Bridge.microphones;
+            index: Bridge.microphone;
+            picked(i) => {
+                Bridge.set-microphone(i);
+            }
+        }
+    }
+
+    SettingRow {
+        x: 36px;
+        y: 144px;
+        width: parent.width - 72px;
+        title: "Start with Windows";
+        sub: "J.O.T waits in the tray.";
+        Toggle {
+            x: parent.width - self.width;
+            y: 24px;
+            label: "Start with Windows";
+            on: Bridge.start-with-windows;
+            toggled(v) => {
+                Bridge.set-start-with-windows(v);
+            }
+        }
+    }
+
+    SettingRow {
+        x: 36px;
+        y: 213px;
+        width: parent.width - 72px;
+        title: "Appearance";
+        sub: "Follows Windows unless you choose.";
+        Select {
+            x: parent.width - self.width;
+            y: 16px;
+            width: 260px;
+            label: "Appearance";
+            options: ["Use Windows setting", "Light", "Dark"];
+            index: Bridge.appearance;
+            picked(i) => {
+                Bridge.set-appearance(i);
+            }
+        }
+    }
+
+    SettingRow {
+        x: 36px;
+        y: 282px;
+        width: parent.width - 72px;
+        title: "Acrylic blur";
+        sub: "Blurs what's behind the window. Needs Windows transparency effects.";
+        Toggle {
+            x: parent.width - self.width;
+            y: 24px;
+            label: "Acrylic blur";
+            on: Bridge.acrylic-blur;
+            toggled(v) => {
+                Bridge.set-acrylic-blur(v);
+            }
+        }
+    }
+}
+
+component CleanupTab inherits Rectangle {
+    property <int> prov: Bridge.provider;
+    property <int> choice: Bridge.cleanup-choice;
+    property <length> open-h: 228px;
+    property <length> top1: 123px;
+    property <length> top2: root.top1 + (root.choice == 1 ? root.open-h + 4px : 64px);
+    property <length> top3: root.top2 + (root.choice == 2 ? root.open-h + 4px : 64px);
+    property <length> top4: root.top3 + 64px;
+    function pick(i: int) {
+        Bridge.set-cleanup-mode(i);
+    }
+    Para {
+        x: 36px;
+        y: M.top(35px, 14px);
+        text: "Cleanup adds punctuation after a take. It doesn't change your words.";
+    }
+
+    radios := FocusScope {
+        accessible-role: radio-button;
+        accessible-label: "Cleanup";
+        key-pressed(e) => {
+            if (e.text == Key.DownArrow && root.choice < 2) {
+                root.pick(root.choice + 1);
+                return accept;
+            }
+            if (e.text == Key.UpArrow && root.choice > 0) {
+                root.pick(root.choice - 1);
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // The picked row's wash, behind everything else.
+    Rectangle {
+        x: 20px;
+        y: root.choice == 0 ? 59px : root.choice == 1 ? root.top1 : root.top2;
+        width: parent.width - 40px;
+        height: root.choice == 0 ? 60px : root.open-h;
+        border-radius: 12px;
+        background: Palette.accent-wash;
+        Ring {
+            show: radios.has-focus;
+            corner: 12px;
+        }
+    }
+
+    // Off
+    Rectangle {
+        x: 20px;
+        y: 59px;
+        width: parent.width - 40px;
+        height: 60px;
+        accessible-role: radio-button;
+        accessible-label: "Off";
+        accessible-checked: root.choice == 0;
+        accessible-action-default => {
+            root.pick(0);
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                radios.focus();
+                root.pick(0);
+            }
+        }
+
+        RadioDot {
+            x: 16px;
+            y: 22px;
+            on: root.choice == 0;
+        }
+
+        Txt {
+            x: 42px;
+            y: M.top(26px, 15px);
+            text: "Off";
+            font-size: 15px;
+            font-weight: root.choice == 0 ? 600 : 400;
+        }
+
+        Meta {
+            x: 42px;
+            y: M.top(47px, 13px);
+            text: "Your words are typed as heard. Nothing is sent.";
+        }
+    }
+
+    // Cloud, with your key
+    Rectangle {
+        x: 20px;
+        y: root.top1;
+        width: parent.width - 40px;
+        height: root.choice == 1 ? root.open-h : 60px;
+        accessible-role: radio-button;
+        accessible-label: "Cloud, with your key";
+        accessible-checked: root.choice == 1;
+        accessible-action-default => {
+            root.pick(1);
+        }
+        TouchArea {
+            height: 60px;
+            mouse-cursor: pointer;
+            clicked => {
+                radios.focus();
+                root.pick(1);
+            }
+        }
+
+        RadioDot {
+            x: 16px;
+            y: 22px;
+            on: root.choice == 1;
+        }
+
+        Txt {
+            x: 42px;
+            y: M.top(26px, 15px);
+            text: "Cloud, with your key";
+            font-size: 15px;
+            font-weight: root.choice == 1 ? 600 : 400;
+        }
+
+        Meta {
+            x: 42px;
+            y: M.top(47px, 13px);
+            text: "Sends the transcript text to the provider you choose. Never audio.";
+        }
+
+        if root.choice == 1: Rectangle {
+            Label {
+                x: 50px;
+                y: M.top(82px, 13px);
+                text: "Provider";
+            }
+
+            Select {
+                x: 50px;
+                y: 91px;
+                width: 200px;
+                label: "Provider";
+                options: Bridge.providers;
+                index: root.prov;
+                picked(i) => {
+                    root.prov = i;
+                }
+            }
+
+            Label {
+                x: 270px;
+                y: M.top(82px, 13px);
+                text: "API key";
+            }
+
+            key := Field {
+                x: 270px;
+                y: 92px;
+                width: parent.width - 270px - 16px;
+                label: "API key";
+                hint: Bridge.cleanup-key-saved ? "••••••••••••••••••••" : "API key";
+                password: true;
+                error: Bridge.cleanup-refused;
+                accepted(t) => {
+                    if (!Bridge.cleanup-on) {
+                        Bridge.check-cleanup(1, root.prov, t);
+                    }
+                }
+            }
+
+            Meta {
+                x: 270px;
+                y: M.top(148px, 13px);
+                text: Bridge.cleanup-refused ? Bridge.providers[root.prov] + " refused this key. Cleanup stays off until a key works." : "Kept in Windows Credential Manager.";
+                color: Bridge.cleanup-refused ? Palette.danger : Palette.ink-muted;
+            }
+
+            if Bridge.cleanup-on && Bridge.cleanup-key-saved: Btn {
+                x: 50px;
+                y: 170px;
+                text: "Remove key";
+                clicked => {
+                    key.text = "";
+                    Bridge.remove-cleanup-key();
+                }
+            }
+            if Bridge.cleanup-on && Bridge.cleanup-key-saved: Txt {
+                x: 50px + 107px + 14px;
+                y: M.top(193px, 13px);
+                text: "Key works. Cleanup is on.";
+                font-size: 13px;
+                font-weight: 600;
+                color: Palette.ok;
+            }
+            if !(Bridge.cleanup-on && Bridge.cleanup-key-saved): Btn {
+                x: 50px;
+                y: 170px;
+                kind: key.text != "" ? "primary" : "off";
+                enabled: key.text != "";
+                text: "Check and turn on";
+                clicked => {
+                    Bridge.check-cleanup(1, root.prov, key.text);
+                }
+            }
+        }
+    }
+
+    // Your own server
+    Rectangle {
+        x: 20px;
+        y: root.top2;
+        width: parent.width - 40px;
+        height: root.choice == 2 ? root.open-h : 60px;
+        accessible-role: radio-button;
+        accessible-label: "Your own server";
+        accessible-checked: root.choice == 2;
+        accessible-action-default => {
+            root.pick(2);
+        }
+        TouchArea {
+            height: 60px;
+            mouse-cursor: pointer;
+            clicked => {
+                radios.focus();
+                root.pick(2);
+            }
+        }
+
+        RadioDot {
+            x: 16px;
+            y: 22px;
+            on: root.choice == 2;
+        }
+
+        Txt {
+            x: 42px;
+            y: M.top(26px, 15px);
+            text: "Your own server";
+            font-size: 15px;
+            font-weight: root.choice == 2 ? 600 : 400;
+        }
+
+        Meta {
+            x: 42px;
+            y: M.top(47px, 13px);
+            text: "Sends the transcript text to the address you enter. Never audio.";
+        }
+
+        if root.choice == 2: Rectangle {
+            Label {
+                x: 50px;
+                y: M.top(82px, 13px);
+                text: "Address";
+            }
+
+            addr := Field {
+                x: 50px;
+                y: 92px;
+                width: parent.width - 50px - 16px;
+                label: "Server address";
+                hint: "https://";
+                text: Bridge.server;
+                error: Bridge.cleanup-refused;
+                accepted(t) => {
+                    Bridge.check-cleanup(2, 0, t);
+                }
+            }
+
+            Meta {
+                x: 50px;
+                y: M.top(148px, 13px);
+                text: Bridge.cleanup-refused ? "That address didn't answer. Cleanup stays off until it does." : "It must start with https://.";
+                color: Bridge.cleanup-refused ? Palette.danger : Palette.ink-muted;
+            }
+
+            Btn {
+                x: 50px;
+                y: 170px;
+                kind: addr.text != "" ? "primary" : "off";
+                enabled: addr.text != "";
+                text: Bridge.cleanup-on ? "Check again" : "Check and turn on";
+                clicked => {
+                    Bridge.check-cleanup(2, 0, addr.text);
+                }
+            }
+
+            if Bridge.cleanup-on: Txt {
+                x: 50px + 140px + 14px;
+                y: M.top(193px, 13px);
+                text: "Server works. Cleanup is on.";
+                font-size: 13px;
+                font-weight: 600;
+                color: Palette.ok;
+            }
+        }
+    }
+
+    // On this PC and Enterprise are not built yet.
+    for t[i] in ["On this PC", "Enterprise"]: Rectangle {
+        x: 20px;
+        y: i == 0 ? root.top3 : root.top4;
+        width: parent.width - 40px;
+        height: 60px;
+        accessible-role: radio-button;
+        accessible-label: t + ", not available yet";
+        accessible-enabled: false;
+        RadioDot {
+            x: 16px;
+            y: 22px;
+            off: true;
+        }
+
+        Txt {
+            x: 42px;
+            y: M.top(26px, 15px);
+            text: t;
+            font-size: 15px;
+            color: Palette.ink-muted;
+        }
+
+        Meta {
+            x: 42px;
+            y: M.top(47px, 13px);
+            text: "Not available yet.";
+        }
+    }
+}
+
+component ModelsTab inherits Rectangle {
+    property <int> hot: 0;
+    Para {
+        x: 36px;
+        y: M.top(35px, 14px);
+        text: "Speech is recognised on this PC with the model you choose.";
+    }
+
+    models-fs := FocusScope {
+        y: 59px;
+        x: 0px;
+        width: parent.width;
+        height: Bridge.models.length * 68px;
+        accessible-role: list;
+        accessible-label: "Speech models";
+        key-pressed(e) => {
+            if (e.text == Key.DownArrow) {
+                root.hot = min(root.hot + 1, Bridge.models.length - 1);
+                return accept;
+            }
+            if (e.text == Key.UpArrow) {
+                root.hot = max(root.hot - 1, 0);
+                return accept;
+            }
+            if (e.text == Key.Return || e.text == " ") {
+                Bridge.pick-model(root.hot);
+                return accept;
+            }
+            return reject;
+        }
+
+        for m[i] in Bridge.models: Rectangle {
+            x: 36px;
+            y: i * 68px;
+            width: parent.width - 72px;
+            height: 60px;
+            border-radius: 12px;
+            background: m.picked ? Palette.accent-wash : transparent;
+            accessible-role: radio-button;
+            accessible-label: m.name + ", " + m.blurb;
+            accessible-checked: m.picked;
+            accessible-action-default => {
+                Bridge.pick-model(i);
+            }
+            Ring {
+                show: models-fs.has-focus && root.hot == i;
+                corner: 12px;
+            }
+
+            TouchArea {
+                mouse-cursor: m.action ? pointer : default;
+                clicked => {
+                    models-fs.focus();
+                    root.hot = i;
+                    if (m.action) {
+                        Bridge.pick-model(i);
+                    }
+                }
+            }
+
+            RadioDot {
+                x: 16px;
+                y: 22px;
+                on: m.picked;
+            }
+
+            Txt {
+                x: 40px;
+                y: M.top(26px, 15px);
+                text: m.name;
+                font-size: 15px;
+                font-weight: 600;
+            }
+
+            Meta {
+                x: 40px;
+                y: M.top(46px, 13px);
+                text: m.blurb;
+            }
+
+            Num {
+                x: parent.width - 20px - self.width;
+                y: M.top(35px, 13px);
+                text: m.right;
+            }
+        }
+    }
+
+    Meta {
+        x: 36px;
+        y: M.top(295px, 13px);
+        text: "Changing the model downloads it once. The one in use stays until the new one is checked.";
+    }
+}
+
+component PrivacyTab inherits Rectangle {
+    callback confirm(int);
+    SettingRow {
+        x: 36px;
+        y: 6px;
+        width: parent.width - 72px;
+        pitch: 72px;
+        title: "Audio";
+        sub: "A take's audio is dropped when the take ends. Meeting audio is kept until you delete it.";
+    }
+
+    SettingRow {
+        x: 36px;
+        y: 78px;
+        width: parent.width - 72px;
+        pitch: 72px;
+        title: "Network";
+        sub: "Used only to download a model and, if you turn it on, for cleanup text.";
+    }
+
+    SettingRow {
+        x: 36px;
+        y: 150px;
+        width: parent.width - 72px;
+        pitch: 72px;
+        title: "History";
+        sub: Bridge.privacy-history;
+        Btn {
+            x: parent.width - self.width;
+            y: 19px;
+            kind: "danger";
+            text: "Delete all history";
+            clicked => {
+                root.confirm(0);
+            }
+        }
+    }
+
+    SettingRow {
+        x: 36px;
+        y: 222px;
+        width: parent.width - 72px;
+        pitch: 72px;
+        title: "Meeting audio";
+        sub: Bridge.privacy-audio;
+        Btn {
+            x: parent.width - self.width;
+            y: 19px;
+            kind: "danger";
+            text: "Delete meeting audio";
+            clicked => {
+                root.confirm(1);
+            }
+        }
+    }
+
+    SettingRow {
+        x: 36px;
+        y: 294px;
+        width: parent.width - 72px;
+        pitch: 72px;
+        title: "Everything";
+        sub: "History, dictionary, snippets, styles, meetings and your cleanup key.";
+        Btn {
+            x: parent.width - self.width;
+            y: 19px;
+            kind: "danger";
+            text: "Delete everything";
+            clicked => {
+                root.confirm(2);
+            }
+        }
+    }
+
+    Link {
+        x: 36px;
+        y: 391px;
+        text: "Open the data folder";
+        clicked => {
+            Bridge.open-data-folder();
+        }
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    callback change-key();
+    callback licences();
+    callback confirm(int);
+    if Bridge.settings-tab == 0: Rectangle {
+        Meta {
+            x: 36px;
+            y: M.top(parent.height - 33px, 13px);
+            text: "J.O.T " + Bridge.version;
+        }
+
+        Link {
+            x: parent.width - 36px - self.width;
+            y: parent.height - 33px - 16px;
+            text: "Licences";
+            clicked => {
+                root.licences();
+            }
+        }
+    }
+    Title {
+        x: 36px;
+        y: M.top(52px, 24px);
+        text: "Settings";
+    }
+
+    Tabs {
+        x: 36px;
+        y: M.top(96px, 14px);
+        width: 400px;
+        labels: ["Dictation", "Cleanup", "Speech model", "Privacy"];
+        index: Bridge.settings-tab;
+        picked(i) => {
+            Bridge.go-settings-tab(i);
+        }
+    }
+
+    Rule {
+        x: 36px;
+        y: M.top(96px, 14px) + 27px;
+        width: parent.width - 72px;
+    }
+
+    Scroller {
+        x: 0px;
+        y: 109px;
+        width: parent.width;
+        height: parent.height - 109px;
+        content-height: Bridge.settings-tab == 1 ? (Bridge.cleanup-choice == 0 ? 520px : 740px) : 500px;
+        if Bridge.settings-tab == 0: DictationTab {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            change-key => {
+                root.change-key();
+            }
+        }
+        if Bridge.settings-tab == 1: CleanupTab {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+        }
+        if Bridge.settings-tab == 2: ModelsTab {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+        }
+        if Bridge.settings-tab == 3: PrivacyTab {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            confirm(k) => {
+                root.confirm(k);
+            }
+        }
+    }
+}
