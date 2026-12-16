@@ -313,7 +313,7 @@ Rules for the build, not measurements. Nothing has been measured yet.
 
 **Built:** the bubble's edge, mark, spring and place above the keyboard; its working, typed, held, copied, heard-nothing and microphone-off states; typing at the cursor. Android 12 and earlier paste instead, which hasn't been tested on a device.
 
-Also built: setup, History, Dictionary, Snippets, Settings, Privacy, Licences and the navigation bar, in `android/app/src/main/java/com/sidsanc/jot/ui`. They differ from the wireframes in these ways for now:
+Also built: setup, History, Dictionary, Snippets, Meetings, Settings, Privacy, Licences and the navigation bar, in `android/app/src/main/java/com/sidsanc/jot/ui`. They differ from the wireframes in these ways for now:
 
 - **Setup has three steps, not four.** There is no speech model to choose yet, so 04 and 05 are left out, and 01 says that the phone's speech service listens.
 - **History shows sample takes** in debug builds, marked Sample data where Ready will go. Other builds show it empty. Takes come through the `Takes` interface in `Takes.kt`, which is where the engine joins.
@@ -322,7 +322,10 @@ Also built: setup, History, Dictionary, Snippets, Settings, Privacy, Licences an
 - **Dictionary and Snippets aren't used by dictation yet.** They start with samples in debug builds and empty in others, and are kept in memory only. They come through the `Books` interface in `Books.kt`, where the engine joins.
 - **Settings lists Cleanup, Styles, Live transcription and Google Drive as Not built yet.** Speech opens the phone's own voice settings, and Privacy describes the phone's speech service, not J.O.T's models.
 - **Appearance** covers the app's pages. The floating button looks the same in light and dark.
-- Meetings only says that it isn't built.
+- **Meetings shows sample meetings** in debug builds and none in others, through the `Meetings` interface in `Meetings.kt`. The list, notes, transcript, Retry notes, renaming and deleting work on them. New meeting lists where the sound can come from, and each way says it isn't built. 32, 35 and 37 wait for a recorder, because a page that looks like it records must record. Save to Drive waits for Drive.
+- **The engine's `Meeting` has less than the page shows.** It needs a name, a start time, a length and a time for each line of the transcript.
+- **Privacy says that J.O.T doesn't save recordings.** That has to change when meetings can be recorded.
+- **Speech in Settings opens the wrong page.** On stock Android 17 it is Default digital assistant app. The pill for a missing language uses the same link.
 
 **Not built:**
 
