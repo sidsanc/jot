@@ -313,13 +313,16 @@ Rules for the build, not measurements. Nothing has been measured yet.
 
 **Built:** the bubble's edge, mark, spring and place above the keyboard; its working, typed, held, copied, heard-nothing and microphone-off states; typing at the cursor. Android 12 and earlier paste instead, which hasn't been tested on a device.
 
-Also built: setup, History and the navigation bar, in `android/app/src/main/java/com/sidsanc/jot/ui`. They differ from the wireframes in these ways for now:
+Also built: setup, History, Dictionary, Snippets, Settings, Privacy, Licences and the navigation bar, in `android/app/src/main/java/com/sidsanc/jot/ui`. They differ from the wireframes in these ways for now:
 
 - **Setup has three steps, not four.** There is no speech model to choose yet, so 04 and 05 are left out, and 01 says that the phone's speech service listens.
 - **History shows sample takes** in debug builds, marked Sample data where Ready will go. Other builds show it empty. Takes come through the `Takes` interface in `Takes.kt`, which is where the engine joins.
 - **Continue stays active on 03.** The question may only have been dismissed, and Android decides whether to ask again.
 - **A take spans pauses** by opening the phone's speech service again each time it stops. A word can be lost at the join, and some phones play a sound. It goes when J.O.T's own models hold the microphone.
-- Dictionary, Snippets, Meetings and Settings only say that they aren't built.
+- **Dictionary and Snippets aren't used by dictation yet.** They start with samples in debug builds and empty in others, and are kept in memory only. They come through the `Books` interface in `Books.kt`, where the engine joins.
+- **Settings lists Cleanup, Styles, Live transcription and Google Drive as Not built yet.** Speech opens the phone's own voice settings, and Privacy describes the phone's speech service, not J.O.T's models.
+- **Appearance** covers the app's pages. The floating button still follows the phone.
+- Meetings only says that it isn't built.
 
 **Not built:**
 
@@ -331,6 +334,5 @@ Also built: setup, History and the navigation bar, in `android/app/src/main/java
 - Google Drive: signing in, encryption, sync, recovery, and writing notes as documents. Adding a recording to turn into a meeting.
 - Meetings need their own recording, a foreground service for the microphone and a notification.
 - Everything listed under "What the engine doesn't provide yet" in the [Windows README](../windows-app/README.md).
-- The Licences page, which has to credit Google Sans and include its licence.
 
 Until those exist, build the screens against sample data behind one interface.
