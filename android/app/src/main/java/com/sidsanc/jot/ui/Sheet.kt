@@ -135,15 +135,15 @@ internal fun Field(
     }
 }
 
-/** The three dots on a row, with Edit and Delete. */
+/** Three dots, with Edit and Delete. */
 @Composable
-internal fun RowMenu(name: String, edit: () -> Unit, delete: () -> Unit) {
+internal fun RowMenu(name: String, edit: () -> Unit, delete: () -> Unit, editLabel: String = stringResource(R.string.edit)) {
     val c = LocalColours.current
     var open by remember { mutableStateOf(false) }
     Box {
         IconAct(Glyph.More, stringResource(R.string.more_for, name), { open = true }, colour = c.muted, size = 20.dp)
         DropdownMenu(open, { open = false }, shape = RoundedCornerShape(12.dp), containerColor = c.surface) {
-            DropdownMenuItem({ Words(stringResource(R.string.edit), Type.body) }, { open = false; edit() })
+            DropdownMenuItem({ Words(editLabel, Type.body) }, { open = false; edit() })
             DropdownMenuItem({ Words(stringResource(R.string.delete), Type.body, colour = c.danger) }, { open = false; delete() })
         }
     }

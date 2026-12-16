@@ -210,7 +210,7 @@ private fun Day(day: LocalDate, today: LocalDate) {
 private fun TakeRow(take: Take, open: Boolean, modifier: Modifier, toggle: () -> Unit, delete: () -> Unit) {
     val c = LocalColours.current
     val context = LocalContext.current
-    val clock = remember(context) { DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a") }
+    val clock = rememberClock()
     Column(
         modifier.out()
             .background(if (open) c.accentWash else Color.Transparent, RoundedCornerShape(16.dp))
@@ -239,7 +239,14 @@ private fun TakeRow(take: Take, open: Boolean, modifier: Modifier, toggle: () ->
     }
 }
 
-private fun copy(context: Context, text: String) {
+/** The time of day, the way the phone is set to show it. */
+@Composable
+internal fun rememberClock(): DateTimeFormatter {
+    val context = LocalContext.current
+    return remember(context) { DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a") }
+}
+
+internal fun copy(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.app_name), text))
     // Android 13 and later show their own preview.
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, R.string.state_copied, Toast.LENGTH_SHORT).show()

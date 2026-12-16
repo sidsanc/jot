@@ -40,13 +40,14 @@ import com.sidsanc.jot.hasWord
 
 /** A page's title, what it is for, and a mark on made-up content. */
 @Composable
-internal fun PageHead(title: String, sub: String? = null, sample: Boolean = false, back: (() -> Unit)? = null) {
+internal fun PageHead(title: String, sub: String? = null, sample: Boolean = false, back: (() -> Unit)? = null, end: @Composable () -> Unit = {}) {
     val c = LocalColours.current
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             if (back != null) IconAct(Glyph.Back, stringResource(R.string.back), back, Modifier.offset(x = (-14).dp))
             Words(title, Type.title, Modifier.weight(1f).semantics { heading() })
             if (sample) Chip(stringResource(R.string.sample_data), c.warn)
+            end()
         }
         if (sub != null) Words(sub, Type.small, Modifier.padding(top = 2.dp, bottom = 10.dp), c.muted)
     }
@@ -113,8 +114,9 @@ internal fun Snippets(books: Books, sample: Boolean) {
     }
 }
 
+/** A list with one main action, and a few words for when it is empty. */
 @Composable
-private fun <T> BookPage(
+internal fun <T> BookPage(
     title: String,
     sub: String,
     sample: Boolean,
