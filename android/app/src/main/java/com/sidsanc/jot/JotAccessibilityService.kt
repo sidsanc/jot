@@ -31,6 +31,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import java.util.Locale
 
 /**
  * SpeechRecognizer is the phone Speech adapter. Pill phases match the Windows
@@ -472,7 +473,7 @@ class JotAccessibilityService : AccessibilityService(), GlassOverlayView.Listene
     /** Ends the take. Words that were heard are typed, even if the service failed after them. */
     private fun finish(problem: Trouble? = null) {
         endSession()
-        val text = take.words
+        val text = take.words.let { if (Locale.getDefault().language == "en") counted(it) else it }
         latestText = text
         trouble = problem ?: Trouble.Other
         show(
