@@ -316,6 +316,27 @@ def neon_loop(u):
     return "#" + "".join(f"{round(int(a[k:k + 2], 16) * (1 - t) + int(b[k:k + 2], 16) * t):02X}" for k in (1, 3, 5))
 
 
+def trace(u):
+    """One line of light with a tail that fades behind it, for `edge_light`."""
+    along = min((0.4 - u) % 1 / 0.6, 1)
+    return neon_loop(0.75 + 0.75 * min(along * 1.3, 1)), (1 - along) ** 0.8
+
+
+def wash(s, x, y, w, h, ok):
+    """A capsule glowing: all four neons when the words landed, amber when cleanup was skipped."""
+    # The light fills the glass: the edge colours washing inwards.
+    four = [C[f"neon-{i}"] for i in (1, 3, 2, 4)] if ok else [C["warn-glass"]] * 4
+    s.n_wash = getattr(s, "n_wash", 0) + 1
+    ids = [f"wash{s.n_wash}{i}" for i in "ab"]
+    for gid, (left, right), (y0, y1) in zip(ids, (four[:2], four[2:]), ((0.75, 0.15), (0.05, 0.75))):
+        s.add(f'<defs><linearGradient id="{gid}" x1="0" x2="1"><stop offset="0.1" stop-color="{left}"/><stop offset="0.9" stop-color="{right}"/></linearGradient>'
+              f'<linearGradient id="{gid}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="{y0}"/>'
+              f'<stop offset="1" stop-color="#FFFFFF" stop-opacity="{y1}"/></linearGradient>'
+              f'<mask id="{gid}k" maskUnits="userSpaceOnUse" x="{x}" y="{y}" width="{w}" height="{h}"><rect x="{x}" y="{y}" width="{w}" height="{h}" fill="url(#{gid}m)"/></mask></defs>')
+        s.rect(x, y, w, h, f"url(#{gid})", h / 2, extra=f'mask="url(#{gid}k)"')
+    edge_light(s, x, y, w, h, lambda u: (neon_loop(u) if ok else C["warn-glass"], 1))
+
+
 def compact(s, x, y, kind):
     """The Windows dictation pill: 96 x 28, no words. The ribbon, a light on its edge, or one glyph."""
     w, h = 96, 28
@@ -331,22 +352,9 @@ def compact(s, x, y, kind):
     if kind == "listen":
         ribbon(s, x + 12, cy - 10, 72, 20)
     elif kind == "transcribing":
-        def trace(u):
-            along = min((0.4 - u) % 1 / 0.6, 1)
-            return neon_loop(0.75 + 0.75 * min(along * 1.3, 1)), (1 - along) ** 0.8
         edge_light(s, x, y, w, h, trace)
     elif kind in ("ok", "skipped"):
-        # The light fills the glass: the edge colours washing inwards.
-        four = [C[f"neon-{i}"] for i in (1, 3, 2, 4)] if kind == "ok" else [C["warn-glass"]] * 4
-        s.n_wash = getattr(s, "n_wash", 0) + 1
-        ids = [f"wash{s.n_wash}{i}" for i in "ab"]
-        for gid, (left, right), (y0, y1) in zip(ids, (four[:2], four[2:]), ((0.75, 0.15), (0.05, 0.75))):
-            s.add(f'<defs><linearGradient id="{gid}" x1="0" x2="1"><stop offset="0.1" stop-color="{left}"/><stop offset="0.9" stop-color="{right}"/></linearGradient>'
-                  f'<linearGradient id="{gid}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="{y0}"/>'
-                  f'<stop offset="1" stop-color="#FFFFFF" stop-opacity="{y1}"/></linearGradient>'
-                  f'<mask id="{gid}k" maskUnits="userSpaceOnUse" x="{x}" y="{y}" width="{w}" height="{h}"><rect x="{x}" y="{y}" width="{w}" height="{h}" fill="url(#{gid}m)"/></mask></defs>')
-            s.rect(x, y, w, h, f"url(#{gid})", h / 2, extra=f'mask="url(#{gid}k)"')
-        edge_light(s, x, y, w, h, lambda u: (neon_loop(u) if kind == "ok" else C["warn-glass"], 1))
+        wash(s, x, y, w, h, kind == "ok")
     elif kind == "held":
         stroke(f"M{cx - 2.7} {cy - 4.4}v-0.1a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2", C["on-glass"], 1.5, 0.55)
         s.rect(cx - 6.2, cy - 2.8, 9, 9, "none", 2, C["on-glass"], 1.5)
@@ -532,7 +540,7 @@ def sheet_dictation_android():
     pill(s, sx + 8, sy + 176, "listen", "the Windows numbers are in the deck", h=52, w=sw - 80)
     fab(s, sx + sw - 36, sy + 200, "live"); s.add("</g>")
     # 3 inserted
-    sx, sy, sw, sh, cp = phone(s, xs[2], 230, "3. Inserted", "The service types the final text into the field without reading it first. Then the pill folds back.")
+    sx, sy, sw, sh, cp = phone(s, xs[2], 230, "3. Inserted", "The service types the final text into the field and checks only the character before the cursor. Then the pill folds back.")
     s.add(f'<g clip-path="url(#{cp})">'); chat(s, sx, sy, sw, "The Windows numbers are in…")
     pill(s, sx + 8, sy + 176, "inserted", "", h=52, w=sw - 80)
     fab(s, sx + sw - 36, sy + 200); s.add("</g>")
@@ -569,7 +577,7 @@ def sheet_onboarding():
     s.add(f'<g clip-path="url(#{cp})">')
     s.text(sx + 22, sy + 52, "J.O.T types what", 24, 600); s.text(sx + 22, sy + 82, "you say", 24, 600)
     facts = [("check", "Types into the field you are using."),
-             ("lock", "Does not read that field, the screen, or your messages."),
+             ("lock", "Reads only the character before your cursor, for spacing."),
              ("mic", "Listens only while you hold the button. Audio is dropped when you let go."),
              ("gear", "Asks Android for on-device speech first.")]
     yy = sy + 124
@@ -964,21 +972,22 @@ def sheet_model():
     return s
 
 
-def live_pane(s, x, y, pal, status, lines, dot=False, tail=""):
-    """The live transcription window at 1:1. Values are from shells/windows/src/live_pane.rs."""
+def live_pane(s, x, y, pal, status, lines, dot=False, tail="", w=480, clear=66, stops=(0.95, 0.86, 0.48, 0.10)):
+    """The live transcription window at 1:1. Values are from shells/windows/src/live_pane.rs.
+    `stops` is the tint at the top, under the last line, and at the middle and end of the clear part."""
     s.n_live = getattr(s, "n_live", 0) + 1
     gid = f"live{s.n_live}"
     dark = pal is DARK
-    h = 40 + len(lines) * 27 + 66
+    h = 40 + len(lines) * 27 + clear
     top, low = ("#17121A", "#45201A") if dark else ("#FDFCFC", "#FFDACA")
-    words = (h - 66) / h
-    s.add(f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}" stop-opacity="0.95"/>'
-          f'<stop offset="{words:.3f}" stop-color="{top}" stop-opacity="0.86"/>'
-          f'<stop offset="{(1 + words) / 2:.3f}" stop-color="{low}" stop-opacity="0.48"/>'
-          f'<stop offset="0.97" stop-color="{low}" stop-opacity="0.10"/></linearGradient>'
+    words = (h - clear) / h
+    s.add(f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}" stop-opacity="{stops[0]:.2f}"/>'
+          f'<stop offset="{words:.3f}" stop-color="{top}" stop-opacity="{stops[1]:.2f}"/>'
+          f'<stop offset="{(1 + words) / 2:.3f}" stop-color="{low}" stop-opacity="{stops[2]:.2f}"/>'
+          f'<stop offset="0.97" stop-color="{low}" stop-opacity="{stops[3]:.2f}"/></linearGradient>'
           f'<linearGradient id="{gid}e" x1="0" y1="0" x2="0" y2="1"><stop offset="0.4" stop-color="#FFFFFF" stop-opacity="0.12"/>'
           f'<stop offset="1" stop-color="#FFFFFF" stop-opacity="0.9"/></linearGradient></defs>')
-    s.rect(x, y, 480, h, f"url(#{gid})", 30, f"url(#{gid}e)", 1.2)
+    s.rect(x, y, w, h, f"url(#{gid})", 30, f"url(#{gid}e)", 1.2)
     if dot:
         s.circle(x + 29, y + 24, 3.5, pal["accent"])
     s.text(x + (40 if dot else 26), y + 28.5, status, 13, 600, pal["ink"])

@@ -1,5 +1,7 @@
 # Wireframes
 
+Sheets 02, 03 and 06 are superseded by `design/wireframes/android-app/` in the jot repo, and 04, 05 and 08 by `design/wireframes/windows-app/`.
+
 Eight sheets, light theme, 1:1 (1 px = 1 epx on Windows = 1 dp on Android), with synthetic content. They are generated from `design/wireframes/build.py` in the jot repo, using the same token source as this system, so a token change regenerates them.
 
 | Sheet | Shows |

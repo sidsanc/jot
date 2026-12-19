@@ -39,7 +39,7 @@ Keys live in the platform secret store: Windows Credential Manager, Android Keys
 
 **A model swapped on the wire.** The download uses HTTPS and is rejected when the digest does not match.
 
-**Screen contents leaving the device.** Android inserts the dictated string into the focused node. It does not read the node, the window title, or the page. Windows inserts into the focused field and, when that field cannot be verified, keeps the text for Copy instead of guessing. iOS inserts through the keyboard text proxy.
+**Screen contents leaving the device.** Android inserts the dictated string into the focused node. It checks the one character before the cursor for spacing, never in a password field, and neither stores nor sends it. It reads nothing else in the node, nor the window title or the page. Windows inserts into the focused field and, when that field cannot be verified, keeps the text for Copy instead of guessing. iOS inserts through the keyboard text proxy.
 
 **The hotkey hook recording the keyboard.** The Windows hook watches the one configured dictation key and passes every other key through. It does not keep a key log.
 

@@ -1,0 +1,260 @@
+<!doctype html>
+<!-- Copyright (C) 2026 Siddhant Sancheti. SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The J.O.T floating button on Android. One file, no network, no microphone: the voice is simulated. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>J.O.T button demo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #F6F3F1; color: #17141A; font: 400 15px/22px "Google Sans", Roboto, "Segoe UI", system-ui, sans-serif; padding: 24px 16px; }
+  main { max-width: 800px; margin: 0 auto; }
+  h1 { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+  main > p { margin: 4px 0 20px; color: #5D5660; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .app { --bg: #F3F5F9; --them: #E3E8F0; --me: #CFE1FB; --ink: #171B22; --bar: #FFF; --line: #2B62B8; --mut: #59616E;
+    position: relative; height: 560px; border-radius: 24px; overflow: hidden; background: var(--bg); color: var(--ink); border: 1px solid #E4DDD9; }
+  .app.dark { --bg: #11151B; --them: #262E39; --me: #24436B; --ink: #E8ECF2; --bar: #1B212A; --line: #7FB0F5; --mut: #98A2B0; border-color: #11151B; }
+  .top { height: 56px; padding: 0 20px; background: var(--bar); display: flex; align-items: center; font-weight: 600; font-size: 17px; }
+  .msgs { padding: 16px; display: grid; gap: 10px; justify-items: start; }
+  .msgs span { padding: 10px 16px; border-radius: 18px; background: var(--them); }
+  .msgs .me { justify-self: end; background: var(--me); }
+  .pic { justify-self: end; width: 76%; height: 128px; border-radius: 18px; background: linear-gradient(155deg, #8FC7CF, #E9C6A8 60%, #D08A52); }
+  .field { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 48px; border-radius: 24px; border: 2px solid var(--line); background: var(--bg); padding: 11px 18px; color: var(--mut); }
+  .field.typed { color: var(--ink); }
+  .bubble { position: absolute; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .bubble canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+  .bubble:focus-visible { outline: 2px solid #FF4F1F; outline-offset: 14px; }
+  .big { width: 224px; height: 224px; left: calc(50% - 112px); top: 116px; }
+  .real { width: 56px; height: 56px; right: 12px; bottom: 96px; }
+  .bar { margin-top: 16px; padding: 12px 20px; background: #FFF; border: 1px solid #E4DDD9; border-radius: 16px; display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: center; }
+  .bar label { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+  .bar input { accent-color: #FF4F1F; width: 20px; height: 20px; margin: 0; }
+  .bar input[type=range] { width: 150px; }
+  .bar select { font: inherit; height: 40px; border: 1px solid #CFC6C1; border-radius: 12px; background: #FFF; padding: 0 10px; }
+  #state { font-weight: 600; min-width: 150px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The J.O.T button</h1>
+  <p>Tap any button to start. Tap again to stop. The voice is simulated.</p>
+  <div class="pair">
+    <section class="app"><div class="top">Priya</div><div class="msgs"><span>Are the numbers ready?</span><span class="me">Nearly. One chart left.</span><div class="pic"></div><span>Great. Can you send them here?</span></div>
+      <div class="field">Message</div><button class="bubble big"></button><button class="bubble real"></button></section>
+    <section class="app dark"><div class="top">Priya</div><div class="msgs"><span>Are the numbers ready?</span><span class="me">Nearly. One chart left.</span><div class="pic"></div><span>Great. Can you send them here?</span></div>
+      <div class="field">Message</div><button class="bubble big"></button><button class="bubble real"></button></section>
+  </div>
+  <div class="bar">
+    <span id="state" role="status">Resting</span>
+    <label><input type="checkbox" id="auto" checked>Speak by itself</label>
+    <label>Voice level<input type="range" id="level" min="0" max="100" value="50" disabled></label>
+    <label>Then<select id="result"><option value="ok">Typed</option><option value="skipped">Cleanup skipped</option></select></label>
+    <label><input type="checkbox" id="still">Reduced motion</label>
+  </div>
+</main>
+<script id="engine">
+/* The button. All lengths are dp, all times ms, all angles radians, clockwise from the right.
+   The same numbers are in android-app/README.md. Nothing here needs more than Path, Paint and a gradient. */
+"use strict";
+const TAU = Math.PI * 2;
+const R = 28, N = 120, SWING = 6.5;                        // circle radius, points per path, largest swing
+const WAVE = [[2, .24, .0009, 0], [3, .34, -.0014, 1.7], [5, .28, .0023, 4.1], [7, .14, -.0031, 2.6]];   // harmonic, share, speed, phase
+const BRAID = [[4, .0012, .4], [6, -.0017, 2.2], [3, .0010, 5.0]];                                        // harmonic, speed, phase
+const NEON = ["#FF4F1F", "#FFB21E", "#FF2D7A", "#A66BFF"], SWEEP = [1, 0, 2, 3], HALO = [[9, .05], [7, .07], [5, .09], [3.4, .14]], GLASS = "#2A2530", INK = "#F6F1EE", AMBER = "#FFC85A";
+const ATTACK = 45, RELEASE = 160, ROUND = 360, SLOTS = 24, SLOT = 18;   // ROUND: the time a sound takes from the top to the foot
+const MORPH = 360, STAGGER = 30, SETTLE = 220, LAP = 1500, GLOW = 850, GLOW_AMBER = 1400, FADE = 380, IDLE = 3000;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return "rgb(" + x.map((v, i) => Math.round(v + (y[i] - v) * t)) + ")"; };
+
+/* The mark on its 32 grid as four strokes, each a function of u from 0 to 1, and the arc of the rim each one becomes. */
+const DEG = Math.PI / 180;
+const STROKES = [
+  { from: -60, to: 80, at: u => u < .264 ? [26, 3.6 + 9.4 * u / .264] : [16.6 + 9.4 * Math.cos((u - .264) / .736 * 160 * DEG), 13 + 9.4 * Math.sin((u - .264) / .736 * 160 * DEG)] },   // J, the cradle
+  { from: 130, to: 300, at: u => [15.4 + 5.6 * Math.cos((130 + 360 * u) * DEG), 11 + 5.6 * Math.sin((130 + 360 * u) * DEG)] },   // O, the head
+  { from: 80, to: 130, at: u => [22.2 - 11.2 * u, 28.4] },       // T, the foot of the stand
+  { from: 105, to: 105, at: u => [16.6, 22.4 + 6 * u] },         // T, the stem: it shrinks into the foot on the way out
+];
+
+class Bubble {
+  constructor(seed = 7) {
+    this.seed = seed; this.phase = "rest"; this.t = 0; this.since = 0;
+    this.m = 0; this.k = 0; this.neon = 0; this.trace = 0; this.glow = 0; this.lap = 0; this.press = 1; this.down = false; this.dim = 1;
+    this.level = 0; this.slots = new Array(SLOTS).fill(0); this.slotT = 0; this.phases = WAVE.map(w => w[3]); this.braids = BRAID.map(b => b[2]);
+    this.auto = true; this.manual = .5; this.still = false; this.result = "ok"; this.say = { next: 0, target: 0, pause: 2200 };
+  }
+  random() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
+  go(phase) { this.phase = phase; this.since = 0; }
+  tap() {
+    if (this.phase === "listen") this.go("settle");
+    else { this.go("listen"); this.say = { next: 0, target: 0, pause: 1800 + this.random() * 1600 }; }
+  }
+  /* A stand-in for the microphone: syllables about five times a second, soft and loud, with gaps between phrases. */
+  voice(dt) {
+    if (this.phase !== "listen") return 0;
+    if (!this.auto) return this.manual;
+    const s = this.say; s.next -= dt; s.pause -= dt;
+    if (s.pause < 0) { s.target = .02; s.next = 350 + this.random() * 450; s.pause = 1800 + this.random() * 1800; }
+    else if (s.next < 0) { s.target = this.random() < .16 ? .12 : .35 + .65 * this.random(); s.next = 80 + this.random() * 140; }
+    return s.target;
+  }
+  update(dt) {
+    this.t += dt; this.since += dt;
+    const on = this.phase, live = on === "listen";
+    if (on === "settle" && this.since >= SETTLE) this.go("work");
+    else if (on === "work" && this.since >= 1.5 * LAP) this.go("glow");
+    else if (on === "glow" && this.since >= (this.result === "ok" ? GLOW : GLOW_AMBER)) this.go("rest");
+    const ramp = (v, to, ms) => v < to ? Math.min(to, v + dt / ms) : Math.max(to, v - dt / ms);
+    this.m = ramp(this.m, this.phase === "rest" ? 0 : 1, MORPH);              // linear here, eased where it is drawn
+    this.k = ramp(this.k, live ? 1 : 0, live ? 80 : SETTLE);                  // how much of the wave shows
+    this.neon = ramp(this.neon, live || this.phase === "settle" ? 1 : 0, live ? 140 : 180);
+    this.trace = ramp(this.trace, this.phase === "work" ? 1 : 0, 180);
+    this.glow = ramp(this.glow, this.phase === "glow" ? 1 : 0, this.phase === "glow" ? 140 : FADE);
+    this.lap = this.phase === "work" ? (this.lap + dt / LAP) % 1 : this.trace ? this.lap : 0;
+    this.press = ramp(this.press, this.down ? .97 : 1, 4600);
+    this.dim = ramp(this.dim, this.phase === "rest" && this.since > IDLE ? .72 : 1, 600);
+    const heard = this.voice(dt);
+    this.level += (heard - this.level) * (1 - Math.exp(-dt / (heard > this.level ? ATTACK : RELEASE)));
+    for (this.slotT += dt; this.slotT >= SLOT; this.slotT -= SLOT) { this.slots.pop(); this.slots.unshift(this.level); }
+    WAVE.forEach((w, i) => { this.phases[i] = (this.phases[i] + w[2] * dt * (.5 + 1.5 * this.level)) % TAU; });
+    BRAID.forEach((b, i) => { this.braids[i] = (this.braids[i] + b[1] * dt) % TAU; });
+  }
+  /* The level that has reached this angle. Sound enters at the top and runs down both sides, so the two halves always meet. */
+  heard(a) {
+    let d = Math.abs((a + TAU / 4) % TAU); if (d > Math.PI) d = TAU - d;
+    const x = (d / Math.PI * ROUND - this.slotT) / SLOT;                    // slot i is slotT + i * SLOT old
+    if (x < 0) return this.slots[0] + (this.level - this.slots[0]) * -x;
+    const i = Math.min(SLOTS - 2, Math.floor(x));
+    return this.slots[i] + (this.slots[i + 1] - this.slots[i]) * (x - i);
+  }
+  /* Radius of the glass at an angle. Strand 0 runs exactly on it; the others braid round it. */
+  radius(a, strand = 0) {
+    if (this.still) return R + (this.k ? .9 * Math.sin(3 * a) + .6 * Math.sin(5 * a + 1.7) + (strand ? Math.sin(BRAID[strand - 1][0] * a + BRAID[strand - 1][2]) : 0) : 0);
+    const v = this.heard(a);
+    let c = 0; for (let i = 0; i < 4; i++) c += WAVE[i][1] * Math.sin(WAVE[i][0] * a + this.phases[i]);
+    let d = SWING * Math.tanh(1.4 * v * c) + (1 - v) * (.5 * Math.sin(this.t * TAU / 3400) + .6 * c);
+    if (strand) d += (.25 + 1.35 * v) * Math.sin(BRAID[strand - 1][0] * a + this.braids[strand - 1]);
+    return R + this.k * d;
+  }
+  rim(g, strand) {                                        // a closed path through the mid-points of N radii
+    const p = []; for (let i = 0; i < N; i++) { const a = i / N * TAU, r = this.radius(a, strand); p.push([r * Math.cos(a), r * Math.sin(a)]); }
+    g.beginPath(); g.moveTo((p[N - 1][0] + p[0][0]) / 2, (p[N - 1][1] + p[0][1]) / 2);
+    for (let i = 0; i < N; i++) { const q = p[(i + 1) % N]; g.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + q[0]) / 2, (p[i][1] + q[1]) / 2); }
+    g.closePath();
+  }
+  mark(g) {
+    if (this.m >= 1) return;
+    const s = 26 / 32;
+    STROKES.forEach((st, j) => {
+      const raw = this.still ? 0 : clamp((this.m * MORPH - Math.min(j, 2) * STAGGER) / (MORPH - 2 * STAGGER)), e = 1 - Math.pow(1 - raw, 3);
+      g.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const u = i / 40, p = st.at(u), a = (st.from + (st.to - st.from) * u) * DEG, r = this.radius(a);
+        const x = (p[0] - 16) * s, y = (p[1] - 16) * s;
+        g[i ? "lineTo" : "moveTo"](x + (r * Math.cos(a) - x) * e, y + (r * Math.sin(a) - y) * e);
+      }
+      g.lineWidth = 3.6 * s * (1 - e) + 1.7 * e; g.strokeStyle = mix(INK, NEON[[0, 3, 2, 2][j]], clamp(e * 1.2));
+      g.globalAlpha = this.still ? 1 - this.m : 1 - clamp((raw - .8) / .2); g.stroke(); g.globalAlpha = 1;
+    });
+  }
+  draw(g, scale) {
+    g.save(); g.scale(scale * this.press, scale * this.press); g.globalAlpha = 1; g.lineCap = g.lineJoin = "round";
+    this.rim(g, 0); g.fillStyle = GLASS; g.globalAlpha = .96; g.fill(); g.globalAlpha = 1; g.fillStyle = this.shine(g); g.fill();
+    if (this.neon < 1) { g.globalAlpha = 1 - this.neon; g.strokeStyle = this.edge(g); g.lineWidth = 1; g.stroke(); g.globalAlpha = 1; }
+    if (this.glow) { g.globalAlpha = this.glow; g.drawImage(wash(this.result), -32, -32, 64, 64); g.globalAlpha = 1; }
+    if (this.neon) {
+      g.strokeStyle = this.colours(g, 0);                 // the path is still strand 0: it carries the only glow
+      for (const [w, o] of HALO) { g.globalAlpha = o * this.neon; g.lineWidth = w; g.stroke(); }
+      g.globalAlpha = this.neon; g.lineWidth = 1.7;
+      for (let i = 3; i >= 0; i--) { this.rim(g, i); g.strokeStyle = this.colours(g, i); g.stroke(); }
+    }
+    g.globalAlpha = 1;
+    if (this.trace) this.light(g);
+    this.mark(g); g.restore();
+  }
+  light(g) {
+    g.save(); g.rotate(this.still ? 0 : this.lap * TAU - TAU / 4);
+    if (this.still) { g.globalAlpha = .7 * this.trace; g.strokeStyle = INK; g.lineWidth = 1.7; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke(); }
+    else {
+      g.strokeStyle = comet(g); g.fillStyle = NEON[1]; g.lineCap = "butt";
+      for (const [w, o] of [...HALO, [1.7, 1]]) {
+        g.globalAlpha = o * this.trace; g.lineWidth = w; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke();
+        g.beginPath(); g.arc(R, 0, w / 2, 0, Math.PI); g.fill();                                              // a round head
+      }
+    }
+    g.restore(); g.globalAlpha = 1;
+  }
+  /* Each strand has all four colours, a quarter turn on from the last, so no colour can hide the others. */
+  colours(g, i) { const a = (45 + 90 * i) * DEG, x = R * Math.cos(a), y = R * Math.sin(a), l = g.createLinearGradient(-x, -y, x, y); SWEEP.forEach((n, j) => l.addColorStop(j / 3, NEON[n])); return l; }
+  shine(g) { const l = g.createLinearGradient(-17, -28, 0, 28); l.addColorStop(0, "rgba(255,255,255,.10)"); l.addColorStop(.45, "rgba(255,255,255,0)"); l.addColorStop(.451, "rgba(0,0,0,0)"); l.addColorStop(1, "rgba(0,0,0,.34)"); return l; }
+  edge(g) { const l = g.createLinearGradient(-28, -28, 0, 28); l.addColorStop(0, "rgba(255,255,255,.46)"); l.addColorStop(.5, "rgba(255,255,255,.10)"); l.addColorStop(1, "rgba(255,255,255,.22)"); return l; }
+  get words() { return { rest: "Resting", listen: "Listening", settle: "Stopping", work: "Working", glow: this.result === "ok" ? "Typed" : "Typed, cleanup skipped" }[this.phase]; }
+}
+/* One light with a tail: a sweep gradient, turned. The head is at the end of the sweep, the tail is 60% of the circle. */
+function comet(g) {
+  const c = g.createConicGradient(0, 0, 0), loop = [NEON[1], NEON[0], NEON[2], NEON[3]];
+  c.addColorStop(0, "rgba(255,178,30,0)"); c.addColorStop(.4, "rgba(166,107,255,0)");
+  for (let i = 0; i <= 12; i++) {
+    const back = 1 - i / 12, at = Math.min(back * 1.3, 1) * 3, n = Math.min(2, Math.floor(at));
+    c.addColorStop(.4 + .6 * i / 12 - (i === 12 ? .0001 : 0), mix(loop[n], loop[n + 1], at - n).replace("rgb", "rgba").replace(")", `,${Math.pow(1 - back, .8)})`));
+  }
+  return c;
+}
+/* The glow is drawn once into a picture, then only its opacity changes. */
+const washes = {};
+function wash(kind) {
+  if (washes[kind]) return washes[kind];
+  const c = washes[kind] = document.createElement("canvas"), S = 12; c.width = c.height = 64 * S;
+  const g = c.getContext("2d"), four = kind === "ok" ? NEON : [AMBER, AMBER, AMBER, AMBER];
+  const layer = (l, r, top, foot) => {
+    const o = document.createElement("canvas"); o.width = o.height = 64 * S; const q = o.getContext("2d"); q.scale(S, S); q.translate(32, 32);
+    q.beginPath(); q.arc(0, 0, R, 0, TAU); const h = q.createLinearGradient(-28, 0, 28, 0); h.addColorStop(.1, l); h.addColorStop(.9, r); q.fillStyle = h; q.fill();
+    q.globalCompositeOperation = "destination-in"; const v = q.createLinearGradient(0, -28, 0, 28); v.addColorStop(0, `rgba(0,0,0,${top})`); v.addColorStop(1, `rgba(0,0,0,${foot})`); q.fillStyle = v; q.fillRect(-32, -32, 64, 64); g.drawImage(o, 0, 0);
+  };
+  layer(four[0], four[2], .75, .15); layer(four[1], four[3], .05, .75);
+  g.scale(S, S); g.translate(32, 32); const e = g.createConicGradient(-TAU / 4, 0, 0); [0, 2, 3, 1, 0].forEach((n, i) => e.addColorStop(i / 4, four[n])); g.strokeStyle = e;
+  for (const [w, o] of [...HALO, [1.7, 1]]) { g.globalAlpha = o; g.lineWidth = w; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke(); }
+  return c;
+}
+/* The shadow never follows the wave, so it is one picture too. */
+function shadow(g, scale) { g.save(); g.scale(scale, scale); const s = g.createRadialGradient(0, 2, 24, 0, 2, 37); [.30, .17, .08, .025, 0].forEach((o, i) => s.addColorStop(i / 4, `rgba(20,10,14,${o})`)); g.fillStyle = s; g.beginPath(); g.arc(0, 2, 37, 0, TAU); g.fill(); g.restore(); }
+</script>
+<script>
+"use strict";
+const bubble = new Bubble(), $ = s => document.querySelector(s), BOX = 80;     // the window is 80 dp: 12 dp of room for peaks and glow
+const views = [...document.querySelectorAll(".bubble")].map(b => {
+  const scale = b.classList.contains("big") ? 4 : 1, c = document.createElement("canvas"), dpr = Math.max(2, devicePixelRatio || 1);
+  c.width = c.height = BOX * scale * dpr; c.style.width = c.style.height = BOX * scale + "px"; b.append(c);
+  b.onclick = () => { bubble.tap(); sync(); };
+  b.onpointerdown = () => { bubble.down = true; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { bubble.down = false; };
+  return { b, g: c.getContext("2d"), c, scale, dpr };
+});
+let shown = "";
+function sync() {
+  if (bubble.words === shown) return; shown = bubble.words; $("#state").textContent = shown;
+  const done = bubble.phase === "glow";
+  for (const v of views) v.b.setAttribute("aria-label", bubble.phase === "listen" ? "Stop dictation" : "J.O.T dictation, tap to talk");
+  if (done || bubble.phase === "listen") for (const f of document.querySelectorAll(".field")) { f.textContent = done ? "The numbers are in." : "Message"; f.classList.toggle("typed", done); }
+}
+function paint() {
+  for (const v of views) {
+    v.g.setTransform(1, 0, 0, 1, 0, 0); v.g.clearRect(0, 0, v.c.width, v.c.height); v.g.translate(v.c.width / 2, v.c.height / 2);
+    v.c.style.opacity = bubble.dim; shadow(v.g, v.scale * v.dpr); bubble.draw(v.g, v.scale * v.dpr);
+  }
+  sync();
+}
+let last = 0, held = false;
+function frame(now) { if (held) return; bubble.update(Math.min(40, now - (last || now))); last = now; paint(); requestAnimationFrame(frame); }
+$("#auto").onchange = e => { bubble.auto = e.target.checked; $("#level").disabled = bubble.auto; };
+$("#level").oninput = e => { bubble.manual = e.target.value / 100; };
+$("#still").onchange = e => { bubble.still = e.target.checked; };
+$("#result").onchange = e => { bubble.result = e.target.value; };
+bubble.still = $("#still").checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* For taking still frames: jotDemo.hold(), then jotDemo.advance(120). */
+window.jotDemo = { bubble, hold() { held = true; }, advance(ms) { for (; ms > 0; ms -= 16) bubble.update(Math.min(16, ms)); paint(); } };
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
